@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drift</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a1230">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header><h1>Drift</h1><button id="motion" aria-pressed="false">Use phone movement</button></header>
+<canvas id="pad" tabindex="0" role="img" aria-label="Movement pad. Drag, or use the arrow keys, to move the bubble."></canvas>
+<div id="bar"><button id="play" aria-pressed="false">Play loop</button><button id="take" class="rec">Record a take</button></div>
+<p id="msg" role="status">Press Play loop, then drag the bubble.</p>
+<button id="centre" hidden>Set this as centre</button>
+
+<section><h2>Sound</h2>
+<p class="soft" id="sname"></p>
+<canvas id="wave" role="img" aria-label="Waveform of the current sound. Tap to move the start of the loop."></canvas>
+<div class="two"><label for="t0">Loop start <output id="o0"></output><input type="range" id="t0" min="0" max="1" step=".0005" value="0"></label><label for="tl">Loop length <output id="ol"></output><input type="range" id="tl" min="0" max="1" step=".002" value="1"></label></div>
+<div class="row"><button id="mic" class="rec">Record a sound</button><label class="btn">Open music or video<input class="sr" type="file" id="file" accept="audio/*,video/mp4,video/webm,.mp3,.wav,.m4a,.flac,.ogg"></label><button id="keep" hidden>Keep in library</button><button id="rev" aria-pressed="false">Reverse</button><button id="demo">Demo sound</button></div>
+</section>
+
+<section><h2>Surroundings</h2>
+<p class="soft">Let the place you are in change the sound. Each one is off until you turn it on.</p>
+<div id="sur"></div>
+</section>
+
+<section><h2>Connections</h2>
+<p class="soft">Choose what each source changes. Slide left of the middle to reverse it.</p>
+<div id="wires"></div>
+<h3>Starting levels</h3><div class="ctls" id="ctls"></div>
+</section>
+
+<section><h2>Settings</h2>
+<p class="soft">Settings hold your connections and levels. Tap one to load it.</p>
+<div class="row" id="presets"></div>
+<form class="row" id="sform"><label class="sr" for="sset">Name for these settings</label><input type="text" id="sset" maxlength="40" placeholder="Name these settings" autocomplete="off"><button>Save settings</button></form>
+</section>
+
+<section><h2>Library</h2>
+<p class="soft" id="none">Your takes and recorded sounds appear here and stay on this phone.</p>
+<div id="items"></div>
+</section>
+
+<section><h2>Dropbox</h2>
+<div id="dbx"></div><div id="dfiles"></div>
+</section>
+</main>
+<script src="vendor/lame.min.js" defer></script>
+<script src="dropbox.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
