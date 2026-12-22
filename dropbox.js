@@ -9,16 +9,21 @@
 //   /settings.json   your saved settings
 const DBX_KEY_BUILTIN = 'tr789ux63q22xvo';   // the app key from dropbox.com/developers/apps (public, not a secret)
 
+// The Android app signs in through Chrome and the same redirect address. Its sign-ins are marked with "app." in
+// their state, and this page sends them back to the app (scheme drift://auth).
+const DBX_PAGE = 'https://deeptimemaze.github.io/drift/', DBX_APP = 'io.github.deeptimemaze.drift';
+
 const Dbx = (() => {
+  const inApp = !!window.DriftNative;
   const API = 'https://api.dropboxapi.com', CONTENT = 'https://content.dropboxapi.com';
   const key = () => DBX_KEY_BUILTIN || localStorage.getItem('drift-dbx-key') || '';
-  const redirect = () => location.origin + location.pathname.replace(/index\.html$/, '');
+  const redirect = () => inApp ? DBX_PAGE : location.origin + location.pathname.replace(/index\.html$/, '');
   const b64 = u => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const rnd = () => b64(crypto.getRandomValues(new Uint8Array(48)));
   let auth = null;
 
   async function connect() {
-    const v = rnd(), state = rnd(), ch = b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))));
+    const v = rnd(), state = (inApp ? 'app.' : '') + rnd(), ch = b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))));
     await DB.set('kv', 'pkce', {v, state});
     location.href = 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({client_id: key(), response_type: 'code', code_challenge: ch, code_challenge_method: 'S256', token_access_type: 'offline', state, redirect_uri: redirect()});
   }
@@ -34,6 +39,7 @@ const Dbx = (() => {
     const q = new URLSearchParams(location.search);
     if (!q.has('state')) return false;
     history.replaceState(null, '', location.pathname);
+    if (!inApp && q.get('state').startsWith('app.')) throw Object.assign(new Error('Dropbox said yes. Go back to the Drift app to finish.'), {back: `intent://auth?${q}#Intent;scheme=drift;package=${DBX_APP};end`});
     const p = await DB.get('kv', 'pkce'); await DB.del('kv', 'pkce');
     if (!p || p.state !== q.get('state')) throw new Error('That Dropbox sign-in had expired. Try again.');
     if (!q.get('code')) throw new Error('Dropbox was not connected.');

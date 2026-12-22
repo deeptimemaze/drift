@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="drift_bg">#2a1230</color>
+    <style name="Drift" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/drift_bg</item>
+        <item name="android:colorBackground">@color/drift_bg</item>
+        <item name="android:colorAccent">#d8f23a</item>
+    </style>
+</resources>

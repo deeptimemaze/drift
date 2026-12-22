@@ -2,6 +2,27 @@
 const $ = i => document.getElementById(i), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), say = t => { $('msg').textContent = t; };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+// Inside the Android app, DriftNative is a message channel to the phone's own code. In a browser it does not exist.
+const App = (() => {
+  const ch = window.DriftNative; if (!ch) return null;
+  const wait = new Map(); let n = 0;
+  ch.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.values) { for (const k of Object.keys(m.values)) if (sur[k]) live[k] = clamp(+m.values[k] || 0, 0, 1); }
+    else if (wait.has(m.id)) { wait.get(m.id)(m); wait.delete(m.id); }
+  };
+  const ask = o => new Promise(ok => { const id = ++n; wait.set(id, ok); ch.postMessage(JSON.stringify({...o, id})); });
+  const part = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+  return {
+    ask, tell: o => ch.postMessage(JSON.stringify(o)),
+    async save(name, blob) {   // in pieces, so a long take doesn't have to pass at once
+      const f = await ask({do: 'save-begin', name, mime: blob.type || 'application/octet-stream'}); if (!f.ok) return f;
+      for (let i = 0; i < blob.size; i += 786432) { const r = await ask({do: 'save-part', file: f.file, data: await part(blob.slice(i, i + 786432))}); if (!r.ok) return r; }
+      return ask({do: 'save-end', file: f.file});
+    }
+  };
+})();
+const settingsPlace = App ? 'Android settings, under Apps, Drift, Permissions' : 'Chrome, under Site settings';
 const stamp = (d = new Date()) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`; };
 
 // ---------------------------------------------------------------- storage on this phone
@@ -15,11 +36,11 @@ const DB = (() => {
 
 // ---------------------------------------------------------------- sources, targets, settings
 // Hand sources go from -1 to 1 (shake: 0 to 1). Surroundings go from 0 to 1.
-const SRC = [['x', 'Tilt sideways'], ['y', 'Tilt forward'], ['turn', 'Turn'], ['shake', 'Shake'], ['loud', 'Loudness'], ['travel', 'Travel speed'], ['away', 'Distance'], ['net', 'Connection']];
-const TWO_WAY = new Set(['x', 'y', 'turn']), AROUND = new Set(['loud', 'travel', 'away', 'net']);
+const SRC = [['x', 'Tilt sideways'], ['y', 'Tilt forward'], ['turn', 'Turn'], ['shake', 'Shake'], ['loud', 'Loudness'], ['travel', 'Travel speed'], ['away', 'Distance'], ['net', 'Connection'], ['bt', 'Bluetooth'], ['wifi', 'Wi-Fi'], ['cell', 'Mobile signal']];
+const TWO_WAY = new Set(['x', 'y', 'turn']), AROUND = new Set(['loud', 'travel', 'away', 'net', 'bt', 'wifi', 'cell']);
 const DST = [['filter', 'Filter'], ['speed', 'Speed'], ['echo', 'Echo'], ['volume', 'Volume']];
 const BASE = {filter: .6, speed: .5, echo: .15, volume: .8};
-const PLACE = {loud: ['filter', .5], travel: ['speed', .3], away: ['echo', .6], net: ['none', .5]};
+const PLACE = {loud: ['filter', .5], travel: ['speed', .3], away: ['echo', .6], net: ['none', .5], bt: ['filter', .4], wifi: ['echo', .5], cell: ['speed', .3]};
 const BUILTIN = {
   Wah: {base: {...BASE, filter: .45}, wire: {...PLACE, x: ['filter', .8], y: ['filter', .5], turn: ['none', .5], shake: ['echo', .6]}},
   Tape: {base: BASE, wire: {...PLACE, x: ['speed', .6], y: ['filter', .7], turn: ['none', .5], shake: ['speed', -.7]}},
@@ -87,6 +108,7 @@ function setSound(name, long) {
 let lock = null;
 async function awake() {
   const want = playing || !!micRec;
+  if (App) { App.tell({do: 'awake', on: want}); return; }   // the browser's wake lock does not work inside an app
   try { if (want && !lock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => { lock = null; }; } else if (!want && lock) await lock.release(); } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
@@ -123,7 +145,7 @@ $('motion').onclick = async () => {
   if (gotMotion) { removeEventListener('devicemotion', onMotion); removeEventListener('deviceorientation', onTurn); listening = gotMotion = false; zero = null; Object.assign(live, {x: 0, y: 0, turn: 0, shake: 0}); motionUI(); say('Movement is off. Drag the bubble instead.'); return; }
   try { await window.DeviceMotionEvent?.requestPermission?.(); } catch (e) {}
   if (!listening) { addEventListener('devicemotion', onMotion); addEventListener('deviceorientation', onTurn); listening = true; }
-  setTimeout(() => { if (!gotMotion) say('No movement data arrived. In Chrome, check Settings, Site settings, Motion sensors. You can still drag the bubble.'); }, 1500);
+  setTimeout(() => { if (!gotMotion) say(App ? 'No movement data arrived. You can still drag the bubble.' : 'No movement data arrived. In Chrome, check Settings, Site settings, Motion sensors. You can still drag the bubble.'); }, 1500);
 };
 $('centre').onclick = () => { zero = {...ang}; say('Centre set to how you are holding the phone now.'); };
 
@@ -131,10 +153,19 @@ $('centre').onclick = () => { zero = {...ang}; say('Centre set to how you are ho
 const SUR = [
   {id: 'mic', keys: ['loud'], name: 'Listen around you', info: 'Loudness from the microphone. Use wired headphones, or the app will hear itself.'},
   {id: 'gps', keys: ['travel', 'away'], name: 'Use your location', info: 'How fast you move, and how far you are from where you turned this on. Your position is never saved.'},
-  {id: 'net', keys: ['net'], name: 'Use your connection', info: 'How fast your mobile or Wi-Fi connection is right now, as your browser estimates it.'}];
+  {id: 'net', keys: ['net'], name: 'Use your connection', info: 'How fast your mobile or Wi-Fi connection is right now, as your browser estimates it.'},
+  // Only in the Android app. Only the strength is kept: never names, addresses, networks or cells.
+  {id: 'bt', keys: ['bt'], app: true, name: 'Bluetooth nearby', info: 'How strong the nearest Bluetooth device is, such as headphones, a watch or someone’s phone. Names and addresses are never kept.'},
+  {id: 'wifi', keys: ['wifi'], app: true, name: 'Wi-Fi signal', info: 'How strong the Wi-Fi you are connected to is. It fades as you move away from the router.'},
+  {id: 'cell', keys: ['cell'], app: true, name: 'Mobile signal', info: 'How strong your mobile signal is. It changes every few seconds at most.'}].filter(s => !s.app || App);
 const sur = {};
 const metres = (a, b) => { const r = Math.PI / 180, x = (b.longitude - a.longitude) * r * Math.cos((a.latitude + b.latitude) / 2 * r), y = (b.latitude - a.latitude) * r; return Math.hypot(x, y) * 6371000; };
+async function fromApp(kind) {
+  const r = await App.ask({do: 'start', kind}); if (!r.ok) throw Object.assign(new Error(r.why), {app: true});
+  return () => App.tell({do: 'stop', kind});
+}
 const surOn = {
+  bt: () => fromApp('bt'), wifi: () => fromApp('wifi'), cell: () => fromApp('cell'),
   async mic() {
     await audio();
     const st = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
@@ -166,7 +197,7 @@ $('sur').append(...SUR.map(s => {
     else {
       b.disabled = true; b.textContent = 'Wait';
       try { sur[s.id] = await surOn[s.id](); say(s.name + ': on. See Connections for what it changes.'); }
-      catch (e) { say(s.id === 'net' ? 'This browser does not share its connection speed.' : e.name === 'NotAllowedError' || e.code === 1 ? 'That was not allowed. You can change it in Chrome, under Site settings.' : 'That is not available right now.'); }
+      catch (e) { say(e.app ? e.message : s.id === 'net' ? 'This browser does not share its connection speed.' : e.name === 'NotAllowedError' || e.code === 1 ? 'That was not allowed. You can change it in ' + settingsPlace + '.' : 'That is not available right now.'); }
       b.disabled = false;
     }
     const on = !!sur[s.id]; b.textContent = on ? 'On' : 'Off'; b.setAttribute('aria-pressed', on); for (const k of s.keys) $('r-' + k).hidden = !on;
@@ -299,7 +330,7 @@ $('mic').onclick = async () => {
     const st = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
     if (rec) await endTake(); stop(); await new Promise(r => setTimeout(r, 250));
     micRec = {st, t0: performance.now(), end: capture(ac.createMediaStreamSource(st))}; awake(); say('Recording from the microphone. Up to a minute.');
-  } catch (e) { say(e.name === 'NotAllowedError' ? 'The microphone was not allowed. You can change it in Chrome, under Site settings.' : 'The microphone is not available right now.'); }
+  } catch (e) { say(e.name === 'NotAllowedError' ? 'The microphone was not allowed. You can change it in ' + settingsPlace + '.' : 'The microphone is not available right now.'); }
   micBusy = false;
 };
 async function endMic() {
@@ -337,7 +368,9 @@ async function mp3(blob) {   // from one of our own WAV files
   const f = enc.flush(); if (f.length) out.push(new Uint8Array(f)); return new Blob(out, {type: 'audio/mpeg'});
 }
 const csv = log => new Blob(['seconds,' + SRC.map(([, n]) => n.toLowerCase().replace(/ /g, '_')).join(',') + '\n' + log.map(r => r.join(',')).join('\n') + '\n'], {type: 'text/csv'});
-function download(name, blob) { const u = URL.createObjectURL(blob), a = el('a', {href: u, download: name}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); say('Saved ' + name + ' to your downloads.'); }
+async function download(name, blob) {
+  if (App) { say('Saving ' + name + '.'); const r = await App.save(name, blob); say(r.ok ? 'Saved ' + name + ' in Downloads, in the Drift folder.' : r.why); return; }
+  const u = URL.createObjectURL(blob), a = el('a', {href: u, download: name}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); say('Saved ' + name + ' to your downloads.'); }
 
 // ---------------------------------------------------------------- library
 let items = [];
@@ -409,8 +442,14 @@ async function listFiles() {
 demo(); show(); drawSettings(); drawDbx(); requestAnimationFrame(frame);
 (async () => {
   try { items = (await DB.all('items')).sort((a, b) => b.ts - a.ts); drawItems(); } catch (e) { say('This browser is not letting the app store recordings.'); }
-  try { const fresh = await Dbx.init(); if (fresh) { dbxNote = 'Dropbox is connected.'; say('Dropbox is connected.'); } } catch (e) { dbxNote = e.message; say(e.message); }
+  try { const fresh = await Dbx.init(); if (fresh) { dbxNote = 'Dropbox is connected.'; say('Dropbox is connected.'); } } catch (e) { dbxNote = e.message; say(e.message); if (e.back) return backToApp(e.back); }
   drawDbx();
   if (Dbx.on()) { try { await syncSettings(); } catch (e) { dbxNote = e instanceof TypeError ? 'No connection.' : e.message; drawDbx(); return; } uploadAll(); }
 })();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// A sign-in started in the Android app comes back here, in Chrome. This hands it to the app.
+function backToApp(link) {
+  $('dbx').replaceChildren(el('p', {textContent: 'Dropbox said yes. Go back to the Drift app to finish connecting.'}), el('div', {className: 'row'}, el('a', {className: 'btn', href: link, textContent: 'Back to the Drift app'})));
+  $('dbx').scrollIntoView(); location.href = link;
+}
+// The Android app has its files built in, so it needs no offline copy.
+if (!App && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
