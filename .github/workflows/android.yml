@@ -28,6 +28,8 @@ jobs:
           if [ -n "$KEY" ]; then
             echo "$KEY" | base64 -d > "$RUNNER_TEMP/drift.keystore"
             echo "DRIFT_KEYSTORE=$RUNNER_TEMP/drift.keystore" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::error::A release needs the signing key in the repository's secrets (see README)."; exit 1
           else
             echo "::warning::No signing key in the repository's secrets, so this build uses a test key."
           fi

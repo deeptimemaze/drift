@@ -48,7 +48,7 @@ The app keeps its own library and settings, apart from Chrome's. Connect Dropbox
 
 ### Signing key
 
-A key in the repository's secrets signs every build, so each version can update the last. Without one, a build is signed with a test key, and it has to be uninstalled before a signed build can go on. The secrets are:
+A key in the repository's secrets signs every build, so each version can update the last. A release (a tag) stops if the key is missing. A build run by hand without it is signed with a test key, and has to be uninstalled before a signed build can go on. The secrets are:
 
 | Secret | Contents |
 | --- | --- |
