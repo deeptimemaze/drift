@@ -26,7 +26,7 @@ Drift is an installable web app for making music with a phone: record or open a 
 1. Raise the number in `CACHE` in `sw.js` (`drift-v2`, `drift-v3` and so on).
 2. If you add a file the app needs, add it to `FILES` in `sw.js` too, or it won't work offline.
 3. Commit as `v3: what changed`, then push to `main`.
-4. For the Android app, push a tag `android-v2`, `android-v3` and so on. Web changes reach the app only through a new Android release.
+4. For the Android app, the user makes a release on GitHub with a new tag `android-v2`, `android-v3` and so on (cloud sessions can't create tags or releases). The workflow attaches the APK. Web changes reach the app only through a new Android release.
 
 ## Shared address: important
 

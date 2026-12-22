@@ -43,8 +43,11 @@ The app keeps its own library and settings, apart from Chrome's. Connect Dropbox
 
 ### Making a release
 
-1. Tag the commit `android-v2`, `android-v3` and so on, and push the tag. The tag gives the version number.
-2. **Actions → Android app** builds it and makes a release with the APK. It can also be run by hand from the Actions page, for a test build without a release.
+1. On GitHub, open **Releases → Draft a new release**. Under **Choose a tag**, type a new tag, `android-v1`, `android-v2` and so on, on `main`. The tag gives the version number.
+2. Give it a title, such as *Drift for Android 2*, and press **Publish release**.
+3. **Actions → Android app** builds the app and attaches the APK to the release, in a few minutes. Pushing a tag with git does the same.
+
+The workflow can also be run by hand from the Actions page, for a test build without a release.
 
 ### Signing key
 

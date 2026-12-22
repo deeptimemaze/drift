@@ -1,10 +1,15 @@
-# Builds the Android app. A tag such as android-v2 makes a release with the app file (APK) attached.
-# Run it by hand under Actions to get a test build without a release.
+# Builds the Android app. A tag such as android-v2, or a release made on GitHub with such a tag, gets the
+# app file (APK) attached to its release. Run it by hand under Actions to get a test build without a release.
 name: Android app
 on:
   push:
     tags: ['android-v*']
+  release:
+    types: [published]
   workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
 
 permissions:
   contents: write
@@ -13,6 +18,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Only android-v releases
+        if: github.event_name == 'release' && !startsWith(github.ref, 'refs/tags/android-v')
+        run: echo "Not an Android release." && exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -54,4 +62,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/android-v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/Drift-*.apk --title "Drift for Android ${GITHUB_REF_NAME#android-v}" --notes "Open this page on the phone and tap the .apk file below to install it."
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/Drift-*.apk --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/Drift-*.apk --repo "$GITHUB_REPOSITORY" --title "Drift for Android ${GITHUB_REF_NAME#android-v}" --notes "Open this page on the phone and tap the .apk file below to install it."
+          fi
