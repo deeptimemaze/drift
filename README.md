@@ -28,7 +28,7 @@ The Dropbox app needs:
 - **Access type:** App folder.
 - **Permissions:** `files.metadata.read`, `files.content.read` and `files.content.write`. Press **Submit** after ticking them.
 - **Redirect URI:** `https://deeptimemaze.github.io/drift/`
-- Its **App key** goes in `DBX_KEY_BUILTIN` in `dropbox.js`, or is pasted into the app. It is public. The App secret is not used: never put it here.
+- Its **App key** is `DBX_KEY_BUILTIN` in `dropbox.js`. It is public. The App secret is not used: never put it here.
 
 Files are stored as ordinary files, **not encrypted**, so other programs can open them:
 

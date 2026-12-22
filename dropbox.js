@@ -7,7 +7,7 @@
 //   /Sounds/  sounds recorded with the microphone
 //   /Music/   music and video files you keep; put files here yourself to open them in Drift
 //   /settings.json   your saved settings
-const DBX_KEY_BUILTIN = '';   // the app key from dropbox.com/developers/apps (public, not a secret)
+const DBX_KEY_BUILTIN = 'tr789ux63q22xvo';   // the app key from dropbox.com/developers/apps (public, not a secret)
 
 const Dbx = (() => {
   const API = 'https://api.dropboxapi.com', CONTENT = 'https://content.dropboxapi.com';
