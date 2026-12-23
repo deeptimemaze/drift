@@ -4,8 +4,10 @@ A small installable web app for making music with your phone. Record a sound or 
 
 ## Features
 
-- **Play by hand:** tilt, turn or shake the phone, or drag the bubble. **Set this as centre** makes the way you hold the phone the neutral position.
+- **Pages:** *Play* (the pad, the loop and the sound), *Seq* (the sequencer), *Around* (surroundings), *Map* (connections, starting levels and saved settings) and *Library* (with Dropbox). Play fits on one screen.
+- **Play by hand:** tilt, turn or shake the phone, or drag the marker. **Set this as centre** makes the way you hold the phone the neutral position.
 - **Sound:** record up to a minute with the microphone, or open a music or video file (MP4, MP3, M4A, WAV, OGG, FLAC; the first 15 minutes, up to 300 MB). Tap the waveform to choose where the loop starts. Loops are 0.05 to 30 seconds, forwards or in reverse.
+- **Sequencer:** four channels of eight steps, each an eighth note, at 60 to 200 BPM. **Load loop** puts a copy of the current loop on a channel. Each channel has a mute and a volume. The sequencer plays through the same effects, so movement shapes it too, and it is in takes. The pattern and the channels' sounds are kept on the phone.
 - **Effects:** low-pass filter, speed, echo and volume.
 - **Connections:** choose what each source changes, and by how much. Left of the middle reverses it.
 - **Surroundings (opt in):** loudness around you, how fast you travel, how far you are from where you turned it on, and your connection speed. In the Android app also Bluetooth nearby, Wi-Fi signal and mobile signal. Each one is off until you turn it on. The app turns them off again when it closes.

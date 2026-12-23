@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="drift_bg">#2a1230</color>
+    <color name="drift_bg">#0d0d0d</color>
     <style name="Drift" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/drift_bg</item>
         <item name="android:colorBackground">@color/drift_bg</item>
-        <item name="android:colorAccent">#d8f23a</item>
+        <item name="android:colorAccent">#ff5b14</item>
     </style>
 </resources>

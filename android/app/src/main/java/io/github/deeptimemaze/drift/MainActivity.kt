@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val HOST = "appassets.androidplatform.net"   // a secure address that only exists inside this app
         const val HOME = "https://$HOST/assets/index.html"
-        val BG = Color.rgb(0x2a, 0x12, 0x30)
+        val BG = Color.rgb(0x0d, 0x0d, 0x0d)
     }
 
     private lateinit var web: WebView

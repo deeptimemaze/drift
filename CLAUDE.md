@@ -11,6 +11,12 @@ Drift is an installable web app for making music with a phone: record or open a 
 - `tidy()` checks every settings object that is loaded, so old saved settings keep working. Don't rename existing sources, targets or storage keys without converting what is saved.
 - A take's log is a list of rows: seconds, then one value per source in `SRC` order. Only add new sources at the end of `SRC`, or old takes replay wrongly.
 
+## Layout and sequencer
+
+- Five pages in `index.html` (`.page`, ids `p-play`, `p-seq`, `p-sur`, `p-map`, `p-lib`), switched by the bottom `nav` through `go(page)`. Play must fit on one phone screen without scrolling: the pad takes what is left (`flex: 1`). Check at 360×640 when changing it. `#msg` is a fixed status line above the nav, shown on every page.
+- Look: black and concrete grey, one accent (`--hot`, signal orange), IBM Plex Mono, square corners, hard borders. The pad and waveform canvases use the same colours in `drawPad` and `wave`. On/off settings use `toggle()` (a `role=switch` button).
+- `Seq` in `app.js`: 4 channels × 8 steps, eighth notes. A lookahead scheduler (`tick` every 25 ms, 0.12 s ahead) starts one-shot sources into `node.f`, so the effects apply; a new hit on a channel cuts its last one. The pattern is in localStorage `drift-seq`, the channels' sounds in IndexedDB `kv` under `seq`.
+
 ## Android app
 
 - `android/` is a small Kotlin app that shows the web app in a web view. The build copies the web files in from the top folder (`copyWeb` in `android/app/build.gradle.kts`), so there is one copy to edit. `sw.js` is left out: the app doesn't register it.

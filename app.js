@@ -25,6 +25,14 @@ const App = (() => {
 const settingsPlace = App ? 'Android settings, under Apps, Drift, Permissions' : 'Chrome, under Site settings';
 const stamp = (d = new Date()) => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`; };
 
+// ---------------------------------------------------------------- pages
+const go = page => {
+  for (const b of document.querySelectorAll('nav button')) { const on = b.dataset.page === page; b.toggleAttribute('aria-current', on); if (on) b.setAttribute('aria-current', 'page'); }
+  for (const x of document.querySelectorAll('.page')) x.classList.toggle('on', x.id === 'p-' + page);
+  scrollTo({top: 0});
+};
+for (const b of document.querySelectorAll('nav button')) b.onclick = () => go(b.dataset.page);
+
 // ---------------------------------------------------------------- storage on this phone
 // items: takes, recorded sounds and kept music files. kv: the Dropbox sign-in.
 const DB = (() => {
@@ -107,7 +115,7 @@ function setSound(name, long) {
 // Keeps the screen on while something plays or records.
 let lock = null;
 async function awake() {
-  const want = playing || !!micRec;
+  const want = playing || !!micRec || Seq.on;
   if (App) { App.tell({do: 'awake', on: want}); return; }   // the browser's wake lock does not work inside an app
   try { if (want && !lock && !document.hidden) { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => { lock = null; }; } else if (!want && lock) await lock.release(); } catch (e) {}
 }
@@ -140,25 +148,26 @@ function onMotion(e) {
   if (!drag) { live.x = clamp((ang.x - zero.x) / 45, -1, 1); live.y = clamp((ang.y - zero.y) / 45, -1, 1); }
 }
 function onTurn(e) { if (e.alpha == null) return; ang.a = e.alpha; if (zero) { zero.a ??= e.alpha; live.turn = clamp(-norm(ang.a - zero.a) / 90, -1, 1); } }
-function motionUI() { $('motion').textContent = gotMotion ? 'Movement on' : 'Use phone movement'; $('motion').setAttribute('aria-pressed', gotMotion); $('centre').hidden = !gotMotion; }
+function motionUI() { $('motion').setAttribute('aria-pressed', gotMotion); $('centre').hidden = !gotMotion; }
 $('motion').onclick = async () => {
-  if (gotMotion) { removeEventListener('devicemotion', onMotion); removeEventListener('deviceorientation', onTurn); listening = gotMotion = false; zero = null; Object.assign(live, {x: 0, y: 0, turn: 0, shake: 0}); motionUI(); say('Movement is off. Drag the bubble instead.'); return; }
+  if (gotMotion) { removeEventListener('devicemotion', onMotion); removeEventListener('deviceorientation', onTurn); listening = gotMotion = false; zero = null; Object.assign(live, {x: 0, y: 0, turn: 0, shake: 0}); motionUI(); say('Movement is off. Drag the marker instead.'); return; }
   try { await window.DeviceMotionEvent?.requestPermission?.(); } catch (e) {}
   if (!listening) { addEventListener('devicemotion', onMotion); addEventListener('deviceorientation', onTurn); listening = true; }
-  setTimeout(() => { if (!gotMotion) say(App ? 'No movement data arrived. You can still drag the bubble.' : 'No movement data arrived. In Chrome, check Settings, Site settings, Motion sensors. You can still drag the bubble.'); }, 1500);
+  setTimeout(() => { if (!gotMotion) say(App ? 'No movement data arrived. You can still drag the marker.' : 'No movement data arrived. In Chrome, check Settings, Site settings, Motion sensors. You can still drag the marker.'); }, 1500);
 };
 $('centre').onclick = () => { zero = {...ang}; say('Centre set to how you are holding the phone now.'); };
 
 // ---------------------------------------------------------------- surroundings (all opt in, nothing is sent anywhere)
 const SUR = [
-  {id: 'mic', keys: ['loud'], name: 'Listen around you', info: 'Loudness from the microphone. Use wired headphones, or the app will hear itself.'},
-  {id: 'gps', keys: ['travel', 'away'], name: 'Use your location', info: 'How fast you move, and how far you are from where you turned this on. Your position is never saved.'},
-  {id: 'net', keys: ['net'], name: 'Use your connection', info: 'How fast your mobile or Wi-Fi connection is right now, as your browser estimates it.'},
+  {id: 'mic', keys: ['loud'], name: 'Loudness', note: 'Use wired headphones, or it hears itself.'},
+  {id: 'gps', keys: ['travel', 'away'], name: 'Travel and distance', note: 'Your position is never saved.'},
+  {id: 'net', keys: ['net'], name: 'Connection speed'},
   // Only in the Android app. Only the strength is kept: never names, addresses, networks or cells.
-  {id: 'bt', keys: ['bt'], app: true, name: 'Bluetooth nearby', info: 'How strong the nearest Bluetooth device is, such as headphones, a watch or someone’s phone. Names and addresses are never kept.'},
-  {id: 'wifi', keys: ['wifi'], app: true, name: 'Wi-Fi signal', info: 'How strong the Wi-Fi you are connected to is. It fades as you move away from the router.'},
-  {id: 'cell', keys: ['cell'], app: true, name: 'Mobile signal', info: 'How strong your mobile signal is. It changes every few seconds at most.'}].filter(s => !s.app || App);
+  {id: 'bt', keys: ['bt'], app: true, name: 'Bluetooth nearby', note: 'Names and addresses are never kept.'},
+  {id: 'wifi', keys: ['wifi'], app: true, name: 'Wi-Fi signal'},
+  {id: 'cell', keys: ['cell'], app: true, name: 'Mobile signal'}].filter(s => !s.app || App);
 const sur = {};
+const toggle = (label, on) => { const b = el('button', {className: 'switch'}); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', on); b.setAttribute('aria-label', label); return b; };
 const metres = (a, b) => { const r = Math.PI / 180, x = (b.longitude - a.longitude) * r * Math.cos((a.latitude + b.latitude) / 2 * r), y = (b.latitude - a.latitude) * r; return Math.hypot(x, y) * 6371000; };
 async function fromApp(kind) {
   const r = await App.ask({do: 'start', kind}); if (!r.ok) throw Object.assign(new Error(r.why), {app: true});
@@ -191,18 +200,18 @@ const surOn = {
   }
 };
 $('sur').append(...SUR.map(s => {
-  const b = el('button', {id: 'u-' + s.id, textContent: 'Off'}); b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', s.name);
+  const b = toggle(s.name, false); b.id = 'u-' + s.id;
   b.onclick = async () => {
     if (sur[s.id]) { sur[s.id](); delete sur[s.id]; for (const k of s.keys) live[k] = 0; }
     else {
-      b.disabled = true; b.textContent = 'Wait';
-      try { sur[s.id] = await surOn[s.id](); say(s.name + ': on. See Connections for what it changes.'); }
+      b.disabled = true; b.setAttribute('aria-busy', 'true');
+      try { sur[s.id] = await surOn[s.id](); say(s.name + ' on. Map shows what it changes.' + (s.note ? ' ' + s.note : '')); }
       catch (e) { say(e.app ? e.message : s.id === 'net' ? 'This browser does not share its connection speed.' : e.name === 'NotAllowedError' || e.code === 1 ? 'That was not allowed. You can change it in ' + settingsPlace + '.' : 'That is not available right now.'); }
-      b.disabled = false;
+      b.disabled = false; b.removeAttribute('aria-busy');
     }
-    const on = !!sur[s.id]; b.textContent = on ? 'On' : 'Off'; b.setAttribute('aria-pressed', on); for (const k of s.keys) $('r-' + k).hidden = !on;
+    const on = !!sur[s.id]; b.setAttribute('aria-checked', on); for (const k of s.keys) $('r-' + k).hidden = !on;
   };
-  return el('div', {className: 'sw'}, el('div', {}, el('b', {textContent: s.name}), el('p', {textContent: s.info})), b);
+  return el('div', {className: 'sw'}, el('span', {textContent: s.name}), b);
 }));
 
 // ---------------------------------------------------------------- mapping, every frame
@@ -213,6 +222,7 @@ function apply(now) {
   if (!ac) return; const t = ac.currentTime, q = now ? .001 : .03;
   node.f.frequency.setTargetAtTime(Math.min(hz(val.filter), ac.sampleRate / 2), t, q); node.w.gain.setTargetAtTime(val.echo * .95, t, q); node.v.gain.setTargetAtTime(val.volume * val.volume * 1.1, t, q);
   if (src) src.playbackRate.setTargetAtTime(times(val.speed), t, q);
+  for (const h of Seq.last) if (h) h.s.playbackRate.setTargetAtTime(times(val.speed), t, q);
 }
 
 // ---------------------------------------------------------------- pad
@@ -220,25 +230,25 @@ const pad = $('pad'), pc = pad.getContext('2d'), trail = []; let PW = 0, PH = 0;
 new ResizeObserver(() => { trail.length = 0; const r = devicePixelRatio || 1; PW = pad.clientWidth; PH = pad.clientHeight; pad.width = PW * r; pad.height = PH * r; pc.setTransform(r, 0, 0, r, 0, 0); }).observe(pad);
 function drawPad() {
   if (!PW) return;
-  const c = pc, cx = PW / 2, cy = PH / 2, R = Math.min(PW, PH) * .15, ax = cx - R - 10, ay = cy - R - 10;
-  c.fillStyle = '#d8f23a'; c.fillRect(0, 0, PW, PH);
-  c.fillStyle = '#c5df22'; c.beginPath(); c.ellipse(cx, PH * 1.12, PW * .75, PH * .42, 0, 0, 7); c.fill();
-  c.strokeStyle = '#2a1230'; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, R * 1.25, 0, 7); c.stroke();
-  c.lineWidth = 2; c.globalAlpha = .4; c.beginPath(); c.arc(cx, cy, R * 2.5, 0, 7); c.stroke();
-  c.beginPath(); c.moveTo(16, cy); c.lineTo(cx - R * 1.25, cy); c.moveTo(cx + R * 1.25, cy); c.lineTo(PW - 16, cy); c.stroke();
-  const x = cx + M.x * ax, y = cy - M.y * ay; trail.push([x, y]); if (trail.length > 50) trail.shift();
-  c.lineCap = 'round'; c.strokeStyle = '#ff6552';
-  for (let i = 1; i < trail.length; i++) { c.globalAlpha = i / trail.length * .8; c.lineWidth = 2 + i / trail.length * 8; c.beginPath(); c.moveTo(...trail[i - 1]); c.lineTo(...trail[i]); c.stroke(); }
-  c.globalAlpha = 1; const r = R * (1 + M.shake * .35 + M.loud * .25);
-  c.fillStyle = '#f6ffc4'; c.strokeStyle = '#2a1230'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
-  c.fillStyle = '#fff'; c.beginPath(); c.ellipse(x - r * .35, y - r * .42, r * .3, r * .17, -.6, 0, 7); c.fill();
-  c.save(); c.translate(x, y); c.rotate(M.turn * Math.PI / 2); c.fillStyle = '#2a1230'; c.beginPath(); c.moveTo(0, -r * .55); c.lineTo(r * .2, -r * .15); c.lineTo(-r * .2, -r * .15); c.fill(); c.restore();
-  c.font = '700 14px "Familjen Grotesk",sans-serif'; c.fillStyle = '#2a1230';
-  const put = (t, right, yy) => { c.textAlign = right ? 'right' : 'left'; c.fillText(t, right ? PW - 18 : 18, yy); };
-  put('Filter ' + Math.round(hz(val.filter)) + ' Hz', false, 28); put('Speed ' + times(val.speed).toFixed(2) + '×', true, 28);
-  put('Echo ' + Math.round(val.echo * 100) + '%', false, PH - 18); put('Volume ' + Math.round(val.volume * 100) + '%', true, PH - 18);
+  const c = pc, cx = PW / 2, cy = PH / 2, R = Math.min(PW, PH) * .09, ax = PW / 2 - R - 12, ay = PH / 2 - R - 12;
+  c.fillStyle = '#000'; c.fillRect(0, 0, PW, PH);
+  c.strokeStyle = '#262626'; c.lineWidth = 1; c.beginPath();
+  for (let i = 1; i < 8; i++) { const x = Math.round(PW * i / 8) + .5, y = Math.round(PH * i / 8) + .5; c.moveTo(x, 0); c.lineTo(x, PH); c.moveTo(0, y); c.lineTo(PW, y); }
+  c.stroke();
+  c.strokeStyle = '#5a5a5a'; c.beginPath(); c.moveTo(Math.round(cx) + .5, 0); c.lineTo(Math.round(cx) + .5, PH); c.moveTo(0, Math.round(cy) + .5); c.lineTo(PW, Math.round(cy) + .5); c.stroke();
+  const x = cx + M.x * ax, y = cy - M.y * ay; trail.push([x, y]); if (trail.length > 40) trail.shift();
+  c.strokeStyle = '#ff5b14'; c.lineCap = 'square';
+  for (let i = 1; i < trail.length; i++) { c.globalAlpha = i / trail.length; c.lineWidth = 1 + i / trail.length * 3; c.beginPath(); c.moveTo(...trail[i - 1]); c.lineTo(...trail[i]); c.stroke(); }
+  c.globalAlpha = 1; const r = R * (1 + M.shake * .5 + M.loud * .3);
+  c.strokeStyle = '#ff5b14'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, PH); c.moveTo(0, y); c.lineTo(PW, y); c.globalAlpha = .35; c.stroke(); c.globalAlpha = 1;
+  c.save(); c.translate(x, y); c.rotate(M.turn * Math.PI / 2);
+  c.fillStyle = '#ff5b14'; c.fillRect(-r, -r, 2 * r, 2 * r); c.fillStyle = '#000'; c.fillRect(-r * .18, -r * .8, r * .36, r * .5); c.restore();
+  c.font = '500 11px "IBM Plex Mono",ui-monospace,monospace'; c.fillStyle = '#8c8b86';
+  const put = (t, right, yy) => { c.textAlign = right ? 'right' : 'left'; c.fillText(t.toUpperCase(), right ? PW - 10 : 10, yy); };
+  put('Filter ' + Math.round(hz(val.filter)) + ' Hz', false, 18); put('Speed ' + times(val.speed).toFixed(2) + 'x', true, 18);
+  put('Echo ' + Math.round(val.echo * 100) + '%', false, PH - 10); put('Vol ' + Math.round(val.volume * 100) + '%', true, PH - 10);
 }
-const point = e => { const b = pad.getBoundingClientRect(), R = Math.min(PW, PH) * .15 + 10; live.x = clamp((e.clientX - b.left - PW / 2) / (PW / 2 - R), -1, 1); live.y = clamp((PH / 2 - (e.clientY - b.top)) / (PH / 2 - R), -1, 1); };
+const point = e => { const b = pad.getBoundingClientRect(), R = Math.min(PW, PH) * .09 + 12; live.x = clamp((e.clientX - b.left - PW / 2) / (PW / 2 - R), -1, 1); live.y = clamp((PH / 2 - (e.clientY - b.top)) / (PH / 2 - R), -1, 1); };
 pad.onpointerdown = e => { drag = true; pad.setPointerCapture(e.pointerId); point(e); };
 pad.onpointermove = e => { if (drag) point(e); };
 pad.onpointerup = pad.onpointercancel = () => { drag = false; };
@@ -255,10 +265,10 @@ function frame(t) {
   }
   for (const [s] of SRC) { const speed = s === 'shake' ? (from.shake > M.shake ? 40 : 5) : s === 'loud' ? 6 : AROUND.has(s) ? 1.2 : 14; M[s] += (from[s] - M[s]) * (1 - Math.exp(-dt * speed)); }
   live.shake *= Math.exp(-dt * 8);
-  apply(); drawPad();
+  apply(); drawPad(); Seq.draw();
   for (const [s] of SRC) { const two = TWO_WAY.has(s), v = M[s], z = two ? 50 : 0, w = Math.abs(v) * (two ? 50 : 100), i = $('b-' + s); i.style.left = (v < 0 ? z - w : z) + '%'; i.style.width = w + '%'; }
-  if (rec && t - rec.lastT > 33) { rec.lastT = t; const s = (t - rec.t0) / 1000; rec.log.push([+s.toFixed(3), ...SRC.map(([k]) => +M[k].toFixed(4))]); $('take').textContent = 'Stop take ' + clock(s); if (s > 300) endTake(); }
-  if (micRec) { const s = (t - micRec.t0) / 1000; $('mic').textContent = 'Stop recording ' + clock(s); if (s > 60) endMic(); }
+  if (rec && t - rec.lastT > 33) { rec.lastT = t; const s = (t - rec.t0) / 1000; rec.log.push([+s.toFixed(3), ...SRC.map(([k]) => +M[k].toFixed(4))]); $('take').textContent = 'Stop ' + clock(s); if (s > 300) endTake(); }
+  if (micRec) { const s = (t - micRec.t0) / 1000; $('mic').textContent = 'Stop ' + clock(s); if (s > 60) endMic(); }
   requestAnimationFrame(frame);
 }
 
@@ -272,6 +282,75 @@ $('play').onclick = () => playing ? stop() : start();
 $('t0').oninput = $('tl').oninput = () => wave(); $('t0').onchange = $('tl').onchange = again;
 $('rev').onclick = () => { reverse = !reverse; $('rev').setAttribute('aria-pressed', reverse); again(); };
 $('demo').onclick = () => { demo(); say('Demo sound loaded.'); };
+
+// ---------------------------------------------------------------- sequencer
+// Four channels of eight steps, each an eighth note. A channel holds a copy of a loop, which plays once per lit step
+// through the same filter, echo and volume as the loop, so movement shapes it too. The pattern is kept in
+// localStorage, the sounds in the database.
+const Seq = (() => {
+  const CH = 4, N = 8, keep = read('drift-seq', {});
+  const ch = Array.from({length: CH}, (_, i) => { const k = keep.ch?.[i] || {};
+    return {steps: Array.from({length: N}, (_, j) => !!k.steps?.[j]), vol: Number.isFinite(k.vol) ? clamp(k.vol, 0, 1) : .8, mute: !!k.mute, name: typeof k.name === 'string' ? k.name : '', data: null, rate: 44100, buf: null}; });
+  let bpm = clamp(+keep.bpm || 120, 60, 200), step = 0, next = 0, timer = null, shown = -1;
+  const last = Array(CH).fill(null), marks = [];
+  const save = () => write('drift-seq', {bpm, ch: ch.map(c => ({steps: c.steps, vol: c.vol, mute: c.mute, name: c.name}))});
+  const saveSounds = () => DB.set('kv', 'seq', ch.map(c => c.data && {data: c.data, rate: c.rate})).catch(() => say('The phone could not store that channel’s sound.'));
+  const buffer = c => { if (!c.buf) { c.buf = ac.createBuffer(1, c.data.length, c.rate); c.buf.copyToChannel(c.data, 0); } return c.buf; };
+  function hit(i, t) {
+    const c = ch[i], s = ac.createBufferSource(), g = ac.createGain();
+    s.buffer = buffer(c); s.playbackRate.value = times(val.speed); g.gain.value = c.vol; s.connect(g); g.connect(node.f); s.start(t);
+    const p = last[i]; if (p) { p.g.gain.setTargetAtTime(0, t, .005); try { p.s.stop(t + .04); } catch (e) {} }   // a new hit cuts the last one
+    const h = last[i] = {s, g}; s.onended = () => { g.disconnect(); if (last[i] === h) last[i] = null; };
+  }
+  function tick() {
+    const dt = 30 / bpm;
+    while (next < ac.currentTime + .12) {
+      ch.forEach((c, i) => { if (c.steps[step] && !c.mute && c.data) hit(i, next); });
+      marks.push([next, step]); step = (step + 1) % N; next += dt;
+    }
+    if (marks.length > 64) marks.splice(0, marks.length - 64);
+  }
+  const ui = () => { for (const b of document.querySelectorAll('.seqgo')) { b.setAttribute('aria-pressed', !!timer); b.textContent = timer ? 'Stop seq' : 'Play seq'; } };
+  async function run() {
+    if (timer) { clearInterval(timer); timer = null; for (const h of last) if (h) { h.g.gain.setTargetAtTime(0, ac.currentTime, .01); try { h.s.stop(ac.currentTime + .05); } catch (e) {} } marks.length = 0; }
+    else {
+      await audio(); if (!ch.some(c => c.data)) say('The channels are empty. Load a loop onto one on Seq.');
+      step = 0; next = ac.currentTime + .06; tick(); timer = setInterval(tick, 25);
+    }
+    ui(); awake();
+  }
+  function load(i) {
+    if (!raw) return; const c = ch[i];
+    c.data = slice(); c.rate = rate; c.buf = null; c.name = $('sname').textContent + ', ' + loopLen().toFixed(2) + ' s' + (reverse ? ', reversed' : '');
+    if (!c.steps.some(x => x)) c.steps[0] = true;
+    save(); saveSounds(); drawChans(); say('Loop is on channel ' + (i + 1) + '.');
+  }
+  function drawChans() {
+    $('chans').replaceChildren(...ch.map((c, i) => {
+      const n = String(i + 1).padStart(2, '0'), ld = el('button', {textContent: 'Load loop', onclick: () => load(i)}), mu = el('button', {textContent: 'Mute'});
+      ld.setAttribute('aria-label', 'Load the current loop onto channel ' + (i + 1)); mu.setAttribute('aria-pressed', c.mute); mu.setAttribute('aria-label', 'Mute channel ' + (i + 1));
+      mu.onclick = () => { c.mute = !c.mute; mu.setAttribute('aria-pressed', c.mute); if (c.mute && last[i]) last[i].g.gain.setTargetAtTime(0, ac.currentTime, .01); save(); };
+      const steps = el('div', {className: 'steps'}, ...c.steps.map((on, j) => {
+        const b = el('button', {textContent: j + 1}); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `Channel ${i + 1}, step ${j + 1}`);
+        b.onclick = () => { c.steps[j] = !c.steps[j]; b.setAttribute('aria-pressed', c.steps[j]); save(); }; return b; }));
+      const v = el('input', {type: 'range', min: 0, max: 1, step: .01, value: c.vol}); v.setAttribute('aria-label', 'Channel ' + (i + 1) + ' volume');
+      v.oninput = () => { c.vol = +v.value; if (last[i]) last[i].g.gain.setTargetAtTime(c.vol, ac.currentTime, .02); save(); };
+      return el('div', {className: 'chan'}, el('div', {className: 'chead'}, el('b', {textContent: n}), el('span', {className: 'cname', textContent: c.data ? c.name : 'Empty'}), ld, mu), steps, v);
+    }));
+    shown = -1;
+  }
+  function draw() {   // lights the step that is sounding now
+    let now = -1; if (timer) { while (marks.length > 1 && marks[1][0] <= ac.currentTime) marks.shift(); if (marks.length && marks[0][0] <= ac.currentTime) now = marks[0][1]; }
+    if (now === shown) return; shown = now;
+    document.querySelectorAll('.steps').forEach(r => [...r.children].forEach((b, j) => b.classList.toggle('now', j === now)));
+  }
+  const showBpm = () => { $('bpm').value = bpm; $('obpm').textContent = bpm; };
+  $('bpm').oninput = () => { bpm = +$('bpm').value; $('obpm').textContent = bpm; save(); };
+  for (const b of document.querySelectorAll('.seqgo')) b.onclick = run;
+  drawChans(); showBpm(); ui();
+  DB.get('kv', 'seq').then(a => { if (Array.isArray(a)) a.forEach((x, i) => { if (ch[i] && x?.data instanceof Float32Array && x.rate > 0) { ch[i].data = x.data; ch[i].rate = x.rate; } }); drawChans(); }).catch(() => {});
+  return {get on() { return !!timer; }, last, draw};
+})();
 
 // ---------------------------------------------------------------- named settings
 const LOAD = o => { S = tidy(o); show(); keepNow(); };
@@ -299,8 +378,8 @@ function wave() {
   const n = Math.floor(W / 4);
   if (peaksOf !== raw || peaks.length !== n) { const st = raw.length / n, hop = Math.max(1, Math.floor(st / 400)); peaks = []; for (let i = 0; i < n; i++) { let m = 0; for (let j = Math.floor(i * st); j < (i + 1) * st; j += hop) m = Math.max(m, Math.abs(raw[j] || 0)); peaks.push(m); } peaksOf = raw; }
   const mx = Math.max(.01, ...peaks), a = loopStart() / dur() * W, b = a + loopLen() / dur() * W;
-  peaks.forEach((m, i) => { const x = i * 4, h = Math.max(2, m / mx * (H - 20)); wc.fillStyle = x + 3 >= a && x <= b ? '#d8f23a' : '#6d4a75'; wc.fillRect(x, (H - h) / 2, 2.5, h); });
-  wc.fillStyle = '#fbf0f8'; wc.fillRect(clamp(a - 1, 0, W - 3), 0, 3, H); wc.fillRect(clamp(b - 2, 0, W - 3), 0, 3, H);
+  peaks.forEach((m, i) => { const x = i * 4, h = Math.max(2, m / mx * (H - 8)); wc.fillStyle = x + 3 >= a && x <= b ? '#ecebe7' : '#3a3a3a'; wc.fillRect(x, (H - h) / 2, 2.5, h); });
+  wc.fillStyle = '#ff5b14'; wc.fillRect(clamp(a - 1, 0, W - 2), 0, 2, H); wc.fillRect(clamp(b - 1, 0, W - 2), 0, 2, H);
   $('o0').textContent = clock(loopStart()) + '.' + Math.floor(loopStart() * 10 % 10); $('ol').textContent = loopLen().toFixed(2) + ' s';
 }
 new ResizeObserver(wave).observe(wv);
@@ -329,12 +408,12 @@ $('mic').onclick = async () => {
     await audio();
     const st = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
     if (rec) await endTake(); stop(); await new Promise(r => setTimeout(r, 250));
-    micRec = {st, t0: performance.now(), end: capture(ac.createMediaStreamSource(st))}; awake(); say('Recording from the microphone. Up to a minute.');
+    micRec = {st, t0: performance.now(), end: capture(ac.createMediaStreamSource(st))}; $('mic').classList.add('on'); awake(); say('Recording from the microphone. Up to a minute.');
   } catch (e) { say(e.name === 'NotAllowedError' ? 'The microphone was not allowed. You can change it in ' + settingsPlace + '.' : 'The microphone is not available right now.'); }
   micBusy = false;
 };
 async function endMic() {
-  const m = micRec; micRec = null; const [d] = await m.end(); m.st.getTracks().forEach(t => t.stop()); $('mic').textContent = 'Record a sound';
+  const m = micRec; micRec = null; const [d] = await m.end(); m.st.getTracks().forEach(t => t.stop()); $('mic').textContent = 'Record'; $('mic').classList.remove('on');
   let p = 0; for (const v of d) p = Math.max(p, Math.abs(v));
   if (d.length < ac.sampleRate * .1 || p < .0005) { say('Nothing was heard. Try again, a little closer.'); awake(); return; }
   const g = Math.min(20, .85 / p); for (let i = 0; i < d.length; i++) d[i] *= g;
@@ -346,12 +425,12 @@ async function endMic() {
 let rec = null, takeBusy = false;
 $('take').onclick = async () => {
   if (rec) return endTake(); if (takeBusy) return; takeBusy = true;
-  try { if (micRec) await endMic(); await audio(); if (!playing) start(); rec = {t0: performance.now(), lastT: 0, log: [], end: capture(node.out)}; say('Recording a take. Move to shape the sound.'); }
+  try { if (micRec) await endMic(); await audio(); if (!playing) start(); rec = {t0: performance.now(), lastT: 0, log: [], end: capture(node.out)}; $('take').classList.add('on'); say('Recording a take. Move to shape the sound.'); }
   catch (e) { say('Recording could not start. Reload the app and try again.'); }
   takeBusy = false;
 };
 async function endTake() {
-  const r = rec; rec = null; const ch = await r.end(); $('take').textContent = 'Record a take';
+  const r = rec; rec = null; const ch = await r.end(); $('take').textContent = 'Take'; $('take').classList.remove('on');
   if (!ch[0].length || !r.log.length) { say('That take was too short.'); return; }
   await addItem({kind: 'Takes', name: `Take ${stamp()}.wav`, len: ch[0].length / ac.sampleRate, blob: wav(ch, ac.sampleRate), log: r.log, set: copy(S)});
 }
@@ -387,8 +466,8 @@ function drawItems() {
   $('items').replaceChildren(...items.map(it => {
     if (!urls.has(it.id)) urls.set(it.id, URL.createObjectURL(it.blob));
     const a = el('audio', {controls: true, preload: 'none', src: urls.get(it.id), onplay: stop}), row = el('div', {className: 'row'}), btn = (t, f) => { const b = el('button', {textContent: t}); b.onclick = () => f(b); row.append(b); return b; };
-    btn('Use as sound', async () => { a.pause(); if (await openBlob(it.blob, bare(it.name))) scrollTo({top: 0}); });
-    if (it.log) btn('Replay movement', () => { a.pause(); start(); replay = {log: it.log, i: 0, t: performance.now()}; scrollTo({top: 0}); say('Replaying that movement on the current sound.'); });
+    btn('Use as sound', async () => { a.pause(); if (await openBlob(it.blob, bare(it.name))) go('play'); });
+    if (it.log) btn('Replay movement', () => { a.pause(); start(); replay = {log: it.log, i: 0, t: performance.now()}; go('play'); say('Replaying that movement on the current sound.'); });
     if (it.set) btn('Load its settings', () => { LOAD(it.set); say('Settings from that take loaded.'); });
     if (it.kind !== 'Music') { btn('Save MP3', async b => { b.disabled = true; say('Making the MP3.'); try { download(bare(it.name) + '.mp3', await mp3(it.blob)); } catch (e) { say('The MP3 could not be made. Save the WAV instead.'); } b.disabled = false; }); btn('Save WAV', () => download(it.name, it.blob)); }
     twice(btn('Delete', () => {}), it.up ? 'Delete from phone?' : 'Delete for good?', async () => { items = items.filter(x => x !== it); await DB.del('items', it.id); drawItems(); });
@@ -423,16 +502,16 @@ function drawDbx() {
     box.replaceChildren(el('p', {className: 'soft', textContent: 'On your Dropbox app’s Settings page (dropbox.com/developers/apps), add this address under Redirect URIs, then paste the App key here. Never paste the App secret.'}), el('p', {textContent: Dbx.redirect(), style: 'overflow-wrap:anywhere;margin-top:8px'}), f); return;
   }
   if (!Dbx.on()) { box.replaceChildren(el('p', {className: 'soft', textContent: dbxNote || 'Store your takes and sounds in your own Dropbox, and open music files from there. The app can only see its own folder.'}), el('div', {className: 'row'}, el('button', {textContent: 'Connect Dropbox', onclick: () => Dbx.connect()}))); $('dfiles').replaceChildren(); return; }
-  const a = el('button', {textContent: auto() ? 'On' : 'Off'}); a.setAttribute('aria-pressed', auto()); a.setAttribute('aria-label', 'Upload automatically'); a.onclick = () => { write('drift-dbx-auto', !auto()); drawDbx(); uploadAll(); };
+  const a = toggle('Upload automatically', auto()); a.onclick = () => { write('drift-dbx-auto', !auto()); drawDbx(); uploadAll(); };
   const off = el('button', {textContent: 'Disconnect'}); twice(off, 'Disconnect?', async () => { await Dbx.off(); dbxNote = ''; drawDbx(); });
-  box.replaceChildren(el('div', {className: 'sw'}, el('div', {}, el('b', {textContent: 'Upload automatically'}), el('p', {textContent: 'New takes, sounds and kept music files go to your Dropbox.'})), a), el('p', {className: 'soft', textContent: dbxNote}),
+  box.replaceChildren(el('div', {className: 'sw'}, el('div', {}, el('span', {textContent: 'Upload automatically'}), el('p', {textContent: 'New takes, sounds and kept files go to Dropbox.'})), a), el('p', {className: 'soft', textContent: dbxNote}),
     el('div', {className: 'row'}, el('button', {textContent: 'Show my Dropbox files', onclick: listFiles}), ...(auto() ? [] : [el('button', {textContent: 'Upload now', onclick: () => uploadAll(true)})]), off));
 }
 async function listFiles() {
   const box = $('dfiles'); box.replaceChildren(el('p', {className: 'soft', textContent: 'Looking in Dropbox.'}));
   try {
     const l = (await Dbx.list()).sort((a, b) => (b.server_modified || '').localeCompare(a.server_modified || ''));
-    box.replaceChildren(...(l.length ? l.map(f => { const b = el('button', {textContent: 'Open'}); b.setAttribute('aria-label', 'Open ' + f.name); b.onclick = async () => { b.disabled = true; say('Fetching ' + f.name + '.'); b.textContent = 'Fetching'; try { if (await openBlob(await Dbx.down(f.path_lower), f.name)) scrollTo({top: 0}); } catch (e) { b.disabled = false; b.textContent = 'Try again'; say(e instanceof TypeError ? 'No connection to Dropbox.' : e.message); return; } b.disabled = false; b.textContent = 'Open'; };
+    box.replaceChildren(...(l.length ? l.map(f => { const b = el('button', {textContent: 'Open'}); b.setAttribute('aria-label', 'Open ' + f.name); b.onclick = async () => { b.disabled = true; say('Fetching ' + f.name + '.'); b.textContent = 'Fetching'; try { if (await openBlob(await Dbx.down(f.path_lower), f.name)) go('play'); } catch (e) { b.disabled = false; b.textContent = 'Try again'; say(e instanceof TypeError ? 'No connection to Dropbox.' : e.message); return; } b.disabled = false; b.textContent = 'Open'; };
       return el('div', {className: 'sw'}, el('div', {}, el('b', {textContent: f.name, style: 'overflow-wrap:anywhere'}), el('p', {textContent: `${f.path_display.split('/').slice(1, -1).join('/') || 'Main folder'}, ${(f.size / 1e6).toFixed(1)} MB`})), b); })
       : [el('p', {className: 'soft', textContent: 'No sound files there yet. Put music or MP4 files in the app’s Dropbox folder and they appear here.'})]));
   } catch (e) { box.replaceChildren(el('p', {textContent: e instanceof TypeError ? 'No connection to Dropbox.' : e.message})); drawDbx(); }
@@ -449,7 +528,7 @@ demo(); show(); drawSettings(); drawDbx(); requestAnimationFrame(frame);
 // A sign-in started in the Android app comes back here, in Chrome. This hands it to the app.
 function backToApp(link) {
   $('dbx').replaceChildren(el('p', {textContent: 'Dropbox said yes. Go back to the Drift app to finish connecting.'}), el('div', {className: 'row'}, el('a', {className: 'btn', href: link, textContent: 'Back to the Drift app'})));
-  $('dbx').scrollIntoView(); location.href = link;
+  go('lib'); location.href = link;
 }
 // The Android app has its files built in, so it needs no offline copy.
 if (!App && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

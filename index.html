@@ -4,53 +4,63 @@
 <meta charset="utf-8">
 <title>Drift</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2a1230">
+<meta name="theme-color" content="#0d0d0d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
-<header><h1>Drift</h1><button id="motion" aria-pressed="false">Use phone movement</button></header>
-<canvas id="pad" tabindex="0" role="img" aria-label="Movement pad. Drag, or use the arrow keys, to move the bubble."></canvas>
-<div id="bar"><button id="play" aria-pressed="false">Play loop</button><button id="take" class="rec">Record a take</button></div>
-<p id="msg" role="status">Press Play loop, then drag the bubble.</p>
-<button id="centre" hidden>Set this as centre</button>
 
-<section><h2>Sound</h2>
-<p class="soft" id="sname"></p>
+<section class="page on" id="p-play" aria-labelledby="t-play">
+<header><h1>Drift</h1><div class="row"><button id="centre" hidden>Centre</button><button id="motion" aria-pressed="false">Movement</button></div></header>
+<canvas id="pad" tabindex="0" role="img" aria-label="Movement pad. Drag, or use the arrow keys, to move the marker."></canvas>
+<div id="bar"><button id="play" aria-pressed="false">Play loop</button><button class="seqgo" aria-pressed="false">Play seq</button><button id="take" class="rec">Take</button></div>
+<div class="sound">
+<div class="line"><span id="sname"></span><button id="rev" aria-pressed="false">Rev</button><button id="demo">Demo</button></div>
 <canvas id="wave" role="img" aria-label="Waveform of the current sound. Tap to move the start of the loop."></canvas>
-<div class="two"><label for="t0">Loop start <output id="o0"></output><input type="range" id="t0" min="0" max="1" step=".0005" value="0"></label><label for="tl">Loop length <output id="ol"></output><input type="range" id="tl" min="0" max="1" step=".002" value="1"></label></div>
-<div class="row"><button id="mic" class="rec">Record a sound</button><label class="btn">Open music or video<input class="sr" type="file" id="file" accept="audio/*,video/mp4,video/webm,.mp3,.wav,.m4a,.flac,.ogg"></label><button id="keep" hidden>Keep in library</button><button id="rev" aria-pressed="false">Reverse</button><button id="demo">Demo sound</button></div>
+<div class="two"><label for="t0">Start <output id="o0"></output><input type="range" id="t0" min="0" max="1" step=".0005" value="0"></label><label for="tl">Length <output id="ol"></output><input type="range" id="tl" min="0" max="1" step=".002" value="1"></label></div>
+<div class="three"><button id="mic" class="rec">Record</button><label class="btn">Open file<input class="sr" type="file" id="file" accept="audio/*,video/mp4,video/webm,.mp3,.wav,.m4a,.flac,.ogg"></label><button id="keep" hidden>Keep</button></div>
+</div>
 </section>
 
-<section><h2>Surroundings</h2>
-<p class="soft">Let the place you are in change the sound. Each one is off until you turn it on.</p>
+<section class="page" id="p-seq" aria-labelledby="t-seq">
+<h2>Sequencer</h2>
+<div class="row"><button class="seqgo" aria-pressed="false">Play seq</button><label class="grow" for="bpm">Tempo <output id="obpm"></output><input type="range" id="bpm" min="60" max="200" step="1" value="120"></label></div>
+<p class="soft">Choose a loop on Play, then load it onto a channel. Each step is an eighth note.</p>
+<div id="chans"></div>
+</section>
+
+<section class="page" id="p-sur" aria-labelledby="t-sur">
+<h2>Surroundings</h2>
 <div id="sur"></div>
+<p class="soft">All off until you turn them on, and off again when the app closes. Where you are is never saved or sent.</p>
 </section>
 
-<section><h2>Connections</h2>
-<p class="soft">Choose what each source changes. Slide left of the middle to reverse it.</p>
+<section class="page" id="p-map" aria-labelledby="t-map">
+<h2>Connections</h2>
+<p class="soft">What each source changes. Left of the middle reverses it.</p>
 <div id="wires"></div>
-<h3>Starting levels</h3><div class="ctls" id="ctls"></div>
-</section>
-
-<section><h2>Settings</h2>
-<p class="soft">Settings hold your connections and levels. Tap one to load it.</p>
+<h2>Starting levels</h2><div class="ctls" id="ctls"></div>
+<h2>Settings</h2>
 <div class="row" id="presets"></div>
-<form class="row" id="sform"><label class="sr" for="sset">Name for these settings</label><input type="text" id="sset" maxlength="40" placeholder="Name these settings" autocomplete="off"><button>Save settings</button></form>
+<form class="row" id="sform"><label class="sr" for="sset">Name for these settings</label><input type="text" id="sset" maxlength="40" placeholder="Name" autocomplete="off"><button>Save</button></form>
 </section>
 
-<section><h2>Library</h2>
-<p class="soft" id="none">Your takes and recorded sounds appear here and stay on this phone.</p>
+<section class="page" id="p-lib" aria-labelledby="t-lib">
+<h2>Library</h2>
+<p class="soft" id="none">Takes and recorded sounds appear here and stay on this phone.</p>
 <div id="items"></div>
-</section>
-
-<section><h2>Dropbox</h2>
+<h2>Dropbox</h2>
 <div id="dbx"></div><div id="dfiles"></div>
 </section>
+
 </main>
+<p id="msg" role="status">Press Play loop, then drag the marker.</p>
+<nav aria-label="Pages">
+<button id="t-play" data-page="play" aria-current="page">Play</button><button id="t-seq" data-page="seq">Seq</button><button id="t-sur" data-page="sur">Around</button><button id="t-map" data-page="map">Map</button><button id="t-lib" data-page="lib">Library</button>
+</nav>
 <script src="vendor/lame.min.js" defer></script>
 <script src="dropbox.js" defer></script>
 <script src="app.js" defer></script>
