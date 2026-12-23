@@ -64,7 +64,7 @@ The Bluetooth, Wi-Fi and mobile sources read only signal strength. Never read, k
 
 There are no tests in the repo. So far it has been tested in desktop Chrome through Playwright, with fake microphone, motion and location input and a stand-in for Dropbox. As of 22 December 2026, real phone use and a real Dropbox sign-in had not been confirmed.
 
-The Android app (first written 22 December 2026) builds and passes lint, and the page's side of `DriftNative` was tested in Playwright with a stand-in for the app. The cloud machine has no hardware virtualisation, so no emulator. On 22 December 2026 the user installed `android-v1` on their phone, and the Bluetooth source worked. Wi-Fi, mobile signal, Dropbox sign-in in the app, opening files, recording and saving had not been confirmed yet.
+The Android app (first written 22 December 2026) builds and passes lint, and the page's side of `DriftNative` was tested in Playwright with a stand-in for the app. The cloud machine has no hardware virtualisation, so no emulator. On 22 December 2026 the user installed `android-v1` on their phone, and the Bluetooth source worked. On 23 December 2026 the user installed `android-v2` (the pages and sequencer), and the sequencer worked. Wi-Fi, mobile signal, Dropbox sign-in in the app, opening files, recording and saving had not been confirmed yet.
 
 ## Ideas for later (not decided)
 
