@@ -100,9 +100,9 @@ Nothing leaves the phone except what you store in your own Dropbox. Your positio
 | `capture.js` | Records on the audio thread |
 | `dropbox.js` | Dropbox sign-in and files |
 | `sw.js` | Opens the app offline. Raise the number in `CACHE` with each new version |
-| `manifest.webmanifest`, `icon*` | Name, colours and icons |
+| `manifest.webmanifest`, `icon*` | Name, colours and icons: Drift's marker, an orange square with a small black rectangle. `icon-maskable-512.png` has a smaller square, for home screens that crop icons into a circle |
 | `vendor/lame.min.js` | [lamejs](https://github.com/zhuker/lamejs) 1.2.1, MP3 encoder, LGPL-3.0 |
-| `android/` | The Android app. Its build copies the web app in from the top folder |
+| `android/` | The Android app. Its build copies the web app in from the top folder. Its icon is in `res/drawable` and `res/mipmap-*` |
 | `android/app/src/main/java/.../MainActivity.kt` | Shows the web app, asks for permissions, opens files, hands the Dropbox sign-in back, and passes messages to and from the page |
 | `android/app/src/main/java/.../Radios.kt` | Bluetooth, Wi-Fi and mobile signal |
 | `android/app/src/main/java/.../Saves.kt` | Saves takes and sounds in Downloads/Drift |
