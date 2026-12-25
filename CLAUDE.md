@@ -58,6 +58,7 @@ The Bluetooth, Wi-Fi and mobile sources read only signal strength. Never read, k
 
 - Android and iOS report gravity with opposite signs. Chrome also has `DeviceMotionEvent.requestPermission`, so its presence does not mean iOS.
 - Microphone, motion, location and service workers need https or localhost.
+- `index.html` has a Content Security Policy (a meta tag). Only Drift's own files may run: no inline scripts, `onclick=` attributes or `style=` attributes in HTML, and no eval. The page may only connect to its own address and Dropbox. A new server (an API, a CDN) must be added to the policy, or the browser refuses it without much of a trace (look in the console for "Content Security Policy").
 - The listening source hears the phone's own speaker, so it needs headphones.
 
 ## Testing
