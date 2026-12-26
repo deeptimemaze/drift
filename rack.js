@@ -41,24 +41,25 @@ const Rack = (() => {
   const MODS = [
     {id: 'drift', name: 'Drift', outs: [['x', 'X'], ['y', 'Y'], ['turn', 'Turn'], ['shake', 'Shake'], ['aux', 'Aux']], aux: true},
     {id: 'seq', name: 'Seq gates', outs: [['clk', 'Clk'], ['ch1', '1'], ['ch2', '2'], ['ch3', '3'], ['ch4', '4']], gate: true},
-    {id: 'vco1', name: 'VCO 1', knobs: [['f', 'Pitch', .3], ['fm', 'FM depth', 0]], wave: 'sawtooth', ins: [['fm', 'FM']], outs: [['out', 'Out']]},
-    {id: 'vco2', name: 'VCO 2', knobs: [['f', 'Pitch', .4], ['fm', 'FM depth', 0]], wave: 'square', ins: [['fm', 'FM']], outs: [['out', 'Out']]},
+    {id: 'vco1', name: 'VCO 1', knobs: [['f', 'Pitch', .5], ['fm', 'FM depth', .3]], wave: 'sawtooth', ins: [['fm', 'FM']], outs: [['out', 'Out']]},
+    {id: 'vco2', name: 'VCO 2', knobs: [['f', 'Pitch', .58], ['fm', 'FM depth', .3]], wave: 'square', ins: [['fm', 'FM']], outs: [['out', 'Out']]},
     {id: 'lfo', name: 'LFO', knobs: [['f', 'Rate', .4]], wave: 'sine', outs: [['out', 'Out']]},
     {id: 'noise', name: 'Noise', outs: [['out', 'Out']]},
     {id: 'vcf', name: 'VCF', knobs: [['f', 'Cutoff', .6], ['q', 'Res', .2], ['mod', 'CV depth', .5]], ins: [['in', 'In'], ['cv', 'CV']], outs: [['out', 'Out']]},
     {id: 'vca', name: 'VCA', knobs: [['g', 'Level', .5]], ins: [['in', 'In'], ['cv', 'CV']], outs: [['out', 'Out']]},
     {id: 'env', name: 'Env', knobs: [['a', 'Attack', .1], ['d', 'Decay', .35]], ins: [['gate', 'Gate']], outs: [['out', 'Out']]},
     {id: 'in', name: 'Loop in', outs: [['out', 'Loop + seq']]},
-    {id: 'out', name: 'Out', knobs: [['g', 'Level', .7]], ins: [['in', 'In']]}];
+    {id: 'out', name: 'Out', knobs: [['g', 'Level', .7]], ins: [['in', 'In']], meter: true}];
   const JACK = {};   // id → {mod, label, out, gate}
   for (const m of MODS) { for (const [k, l] of m.outs || []) JACK[m.id + '.' + k] = {mod: m, label: m.name + ' ' + l, out: true, gate: !!m.gate}; for (const [k, l] of m.ins || []) JACK[m.id + '.' + k] = {mod: m, label: m.name + ' ' + l, out: false, gate: k === 'gate'}; }
+  // Knobs saved before version 2 of drift-mod had a lower pitch range and no FM depth, so they start fresh.
   const kept = read('drift-mod', {}), knob = {}, wave = {};
-  for (const m of MODS) { for (const [k, , d] of m.knobs || []) { const v = kept.knobs?.[m.id + '.' + k]; knob[m.id + '.' + k] = Number.isFinite(v) ? clamp(v, 0, 1) : d; } if (m.wave) wave[m.id] = WAVES.includes(kept.waves?.[m.id]) ? kept.waves[m.id] : m.wave; }
+  for (const m of MODS) { for (const [k, , d] of m.knobs || []) { const v = kept.v === 2 ? kept.knobs?.[m.id + '.' + k] : undefined; knob[m.id + '.' + k] = Number.isFinite(v) ? clamp(v, 0, 1) : d; } if (m.wave) wave[m.id] = WAVES.includes(kept.waves?.[m.id]) ? kept.waves[m.id] : m.wave; }
   let aux = SRC.some(([k]) => k === kept.aux) ? kept.aux : 'loud';
   let cables = (Array.isArray(kept.cables) ? kept.cables : []).filter(c => Array.isArray(c) && JACK[c[0]]?.out && JACK[c[1]] && !JACK[c[1]].out && JACK[c[0]].gate === JACK[c[1]].gate);
   cables = cables.filter((c, i) => cables.findIndex(d => d[1] === c[1]) === i);
-  const save = () => write('drift-mod', {knobs: knob, waves: wave, aux, cables});
-  const vcoHz = v => 27.5 * Math.pow(2, v * 7), lfoHz = v => .05 * Math.pow(2, v * 9), cutHz = v => 40 * Math.pow(2, v * 9);
+  const save = () => write('drift-mod', {v: 2, knobs: knob, waves: wave, aux, cables});
+  const vcoHz = v => 55 * Math.pow(2, v * 6), lfoHz = v => .05 * Math.pow(2, v * 9), cutHz = v => 40 * Math.pow(2, v * 9);
   let o = {}, inp = {}, dry = true;   // output nodes, input nodes or params
 
   function setKnob(id) {
@@ -72,7 +73,7 @@ const Rack = (() => {
   function buildMod() {
     const cs = () => { const c = ac.createConstantSource(); c.offset.value = 0; c.start(); return c; }, gain = v => { const g = ac.createGain(); g.gain.value = v; return g; };
     for (const k of ['x', 'y', 'turn', 'shake', 'aux']) o['drift.' + k] = cs();
-    for (const m of ['vco1', 'vco2']) { const s = n[m] = ac.createOscillator(), fm = gain(0), lv = gain(.3); s.type = wave[m]; fm.connect(s.frequency); s.connect(lv); s.start(); o[m + '.out'] = lv; inp[m + '.fm'] = fm; }
+    for (const m of ['vco1', 'vco2']) { const s = n[m] = ac.createOscillator(), fm = gain(0), lv = gain(.5); s.type = wave[m]; fm.connect(s.frequency); s.connect(lv); s.start(); o[m + '.out'] = lv; inp[m + '.fm'] = fm; }
     n.lfo = ac.createOscillator(); n.lfo.type = wave.lfo; n.lfo.start(); o['lfo.out'] = n.lfo;
     const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ns = ac.createBufferSource(); ns.buffer = b; ns.loop = true; ns.start(); o['noise.out'] = gain(.3); ns.connect(o['noise.out']);
@@ -81,6 +82,7 @@ const Rack = (() => {
     n.env = cs(); o['env.out'] = n.env;
     o['in.out'] = node.in;
     n.out = gain(0); n.out.connect(n.hp); inp['out.in'] = n.out;
+    n.meter = ac.createAnalyser(); n.meter.fftSize = 1024; n.out.connect(n.meter); n.buf = new Float32Array(1024);
     for (const id of Object.keys(knob)) setKnob(id);
     for (const c of cables) wire(c, true);
     dryPath();
@@ -103,13 +105,14 @@ const Rack = (() => {
     if (!n) return; const t = ac.currentTime;
     for (const k of ['x', 'y', 'turn', 'shake']) o['drift.' + k].offset.setTargetAtTime(M[k], t, .02);
     o['drift.aux'].offset.setTargetAtTime(M[aux] || 0, t, .02);
+    const bar = $('modlvl'); if (bar && bar.offsetParent) { n.meter.getFloatTimeDomainData(n.buf); let pk = 0; for (const v of n.buf) pk = Math.max(pk, Math.abs(v)); bar.style.width = Math.min(100, pk * 100).toFixed(1) + '%'; }
   }
 
   // ------------------------------------------------ patching
   let pick = null;
   const jackEl = id => document.querySelector(`.jack[data-id="${id}"]`);
   function tap(id) {
-    const j = JACK[id];
+    const j = JACK[id]; audio();
     if (!pick) {
       const has = cables.find(c => c[1] === id);
       if (!j.out && has) { cables = cables.filter(c => c !== has); wire(has, false); dryPath(); save(); drawCables(); say(`Cable from ${JACK[has[0]].label} to ${j.label} removed.`); return; }
@@ -122,7 +125,8 @@ const Rack = (() => {
     if (JACK[a].gate !== JACK[b].gate) { say(JACK[a].gate ? 'The sequencer’s gates only go to Env’s Gate.' : 'Env’s Gate only takes the sequencer’s gates.'); return; }
     const old = cables.find(c => c[1] === b); if (old) { cables = cables.filter(c => c !== old); wire(old, false); }
     const c = [a, b]; cables.push(c); wire(c, true); dryPath(); save(); drawCables();
-    say(`${JACK[a].label} → ${JACK[b].label}.` + (cables.some(x => x[1] === 'out.in') ? '' : ' Nothing is heard until something goes to Out.'));
+    const depth = {'vco1.fm': 'vco1.fm', 'vco2.fm': 'vco2.fm', 'vcf.cv': 'vcf.mod'}[b];
+    say(`${JACK[a].label} → ${JACK[b].label}.` + (cables.some(x => x[1] === 'out.in') ? '' : ' Nothing is heard until something goes to Out.') + (depth && !knob[depth] ? ` Turn up ${JACK[b].mod.name}’s depth to hear it.` : ''));
   }
   const COLOURS = ['#ff5b14', '#ecebe7', '#ffb000', '#8c8b86'];
   function drawCables() {
@@ -139,8 +143,9 @@ const Rack = (() => {
     const jack = id => { const j = JACK[id], b = el('button', {className: 'jack' + (j.out ? ' out' : '') + (j.gate ? ' gate' : '')}); b.dataset.id = id; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-label', j.label + (j.out ? ' output' : ' input')); b.onclick = () => tap(id); return b; };
     const grid = el('div', {className: 'mods'}, ...MODS.map(m => {
       const kids = [el('h3', {textContent: m.name})];
-      for (const [k, l] of m.knobs || []) { const id = m.id + '.' + k, i = el('input', {type: 'range', min: 0, max: 1, step: .005, value: knob[id]}); i.setAttribute('aria-label', m.name + ' ' + l); i.oninput = () => { knob[id] = +i.value; setKnob(id); save(); }; kids.push(el('label', {}, l, i)); }
+      for (const [k, l] of m.knobs || []) { const id = m.id + '.' + k, i = el('input', {type: 'range', min: 0, max: 1, step: .005, value: knob[id]}); i.setAttribute('aria-label', m.name + ' ' + l); i.oninput = () => { audio(); knob[id] = +i.value; setKnob(id); save(); }; kids.push(el('label', {}, l, i)); }
       if (m.wave) { const s = el('select', {}, ...WAVES.map(w => el('option', {value: w, textContent: {sine: 'Sine', triangle: 'Triangle', sawtooth: 'Saw', square: 'Square'}[w]}))); s.value = wave[m.id]; s.setAttribute('aria-label', m.name + ' wave'); s.onchange = () => { wave[m.id] = s.value; if (n) n[m.id].type = s.value; save(); }; kids.push(s); }
+      if (m.meter) kids.push(el('div', {className: 'lvl'}, el('i', {id: 'modlvl'})));
       if (m.aux) { const s = el('select', {}, ...SRC.filter(([k]) => App || !APP_ONLY.has(k)).map(([k, l]) => el('option', {value: k, textContent: l}))); s.value = aux; s.setAttribute('aria-label', 'Source for Aux'); s.onchange = () => { aux = s.value; save(); }; kids.push(el('label', {}, 'Aux', s)); }
       const row = list => list?.length ? el('div', {className: 'jacks'}, ...list.map(([k, l]) => el('span', {}, jack(m.id + '.' + k), el('small', {textContent: l})))) : '';
       kids.push(row(m.ins), row(m.outs));
@@ -149,6 +154,11 @@ const Rack = (() => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = 'cables'; svg.setAttribute('aria-hidden', 'true');
     $('rack').replaceChildren(grid, svg); drawCables();
   }
+  const STARTER = [['vco1.out', 'vcf.in'], ['vcf.out', 'vca.in'], ['vca.out', 'out.in'], ['lfo.out', 'vcf.cv'], ['seq.clk', 'env.gate'], ['env.out', 'vca.cv']];
+  $('modstart').onclick = () => {
+    audio(); for (const c of cables) wire(c, false); cables = STARTER.map(c => c.slice()); for (const c of cables) wire(c, true); dryPath(); save(); drawCables();
+    say('Starter patch: VCO 1 → VCF → VCA → Out, the LFO sweeps the VCF, and each sequencer step opens the envelope. Turn the knobs; Play seq to hear the envelope.');
+  };
   $('modclear').onclick = () => { for (const c of cables) wire(c, false); cables = []; dryPath(); save(); drawCables(); say('All cables removed.'); };
 
   // ------------------------------------------------ tabs on Play

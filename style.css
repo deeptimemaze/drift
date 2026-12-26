@@ -49,9 +49,11 @@ header>button{min-height:38px;padding:2px 10px;font-size:12px}
 #centre{position:absolute;top:26px;left:50%;transform:translateX(-50%);min-height:32px;padding:2px 10px;font-size:11px;background:var(--deep)}
 #st-fx{padding:8px}
 .fxs{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px}
-#st-fx>button,#st-mod>button{min-height:32px;font-size:11px;margin-top:6px}
+#st-fx>button{min-height:32px;font-size:11px;margin-top:6px}
 #st-mod{display:flex;flex-direction:column;overflow:hidden}
-#st-mod>button{margin:0;border-width:2px 0 0;flex:none}
+.modbar{display:grid;grid-template-columns:1fr 1fr;flex:none}
+.modbar button{min-height:32px;font-size:11px;border-width:2px 0 0}.modbar button+button{border-left-width:2px}
+.lvl{height:8px;margin-top:6px;border:1px solid var(--line);background:var(--deep)}.lvl i{display:block;height:100%;width:0;background:var(--hot)}
 #rack{position:relative;flex:1;overflow:auto}
 .mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px;padding:6px;position:relative}
 .mod{border:2px solid var(--line);padding:6px;background:var(--panel)}
