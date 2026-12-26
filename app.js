@@ -8,7 +8,7 @@ const App = (() => {
   const wait = new Map(); let n = 0;
   ch.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.values) { for (const k of Object.keys(m.values)) if (sur[k]) live[k] = clamp(+m.values[k] || 0, 0, 1); }
+    if (m.values) { for (const k of Object.keys(m.values)) if (sur[k] && Number.isFinite(+m.values[k])) live[k] = feel(k, +m.values[k]); }   // raw readings, in each source's unit
     else if (wait.has(m.id)) { wait.get(m.id)(m); wait.delete(m.id); }
   };
   const ask = o => new Promise(ok => { const id = ++n; wait.set(id, ok); ch.postMessage(JSON.stringify({...o, id})); });
@@ -44,11 +44,11 @@ const DB = (() => {
 
 // ---------------------------------------------------------------- sources, targets, settings
 // Hand sources go from -1 to 1 (shake: 0 to 1). Surroundings go from 0 to 1.
-const SRC = [['x', 'Tilt sideways'], ['y', 'Tilt forward'], ['turn', 'Turn'], ['shake', 'Shake'], ['loud', 'Loudness'], ['travel', 'Travel speed'], ['away', 'Distance'], ['net', 'Connection'], ['bt', 'Bluetooth'], ['wifi', 'Wi-Fi'], ['cell', 'Mobile signal']];
-const TWO_WAY = new Set(['x', 'y', 'turn']), AROUND = new Set(['loud', 'travel', 'away', 'net', 'bt', 'wifi', 'cell']);
+const SRC = [['x', 'Tilt sideways'], ['y', 'Tilt forward'], ['turn', 'Turn'], ['shake', 'Shake'], ['loud', 'Loudness'], ['travel', 'Travel speed'], ['away', 'Distance'], ['net', 'Connection'], ['bt', 'Bluetooth'], ['wifi', 'Wi-Fi'], ['cell', 'Mobile signal'], ['mag', 'Magnetic field'], ['air', 'Air pressure'], ['light', 'Light']];
+const TWO_WAY = new Set(['x', 'y', 'turn']), AROUND = new Set(['loud', 'travel', 'away', 'net', 'bt', 'wifi', 'cell', 'mag', 'air', 'light']);
 const DST = [['filter', 'Filter'], ['speed', 'Speed'], ['echo', 'Echo'], ['volume', 'Volume']];
 const BASE = {filter: .6, speed: .5, echo: .15, volume: .8};
-const PLACE = {loud: ['filter', .5], travel: ['speed', .3], away: ['echo', .6], net: ['none', .5], bt: ['filter', .4], wifi: ['echo', .5], cell: ['speed', .3]};
+const PLACE = {loud: ['filter', .5], travel: ['speed', .3], away: ['echo', .6], net: ['none', .5], bt: ['filter', .4], wifi: ['echo', .5], cell: ['speed', .3], mag: ['echo', .5], air: ['speed', .3], light: ['filter', .4]};
 const BUILTIN = {
   Wah: {base: {...BASE, filter: .45}, wire: {...PLACE, x: ['filter', .8], y: ['filter', .5], turn: ['none', .5], shake: ['echo', .6]}},
   Tape: {base: BASE, wire: {...PLACE, x: ['speed', .6], y: ['filter', .7], turn: ['none', .5], shake: ['speed', -.7]}},
@@ -65,6 +65,20 @@ const tidy = o => { // keeps only values the app knows, so an old or edited sett
   return s;
 };
 let S = tidy(read('drift-now', BUILTIN.Tape));
+
+// What counts as 0 and 1 (-1 and 1 for two-way sources) for each source, in its own unit. Tunable on Map.
+// Low can be above high, which reverses a source. Light is scaled on a log scale, travel speed through a square root.
+const RANGE = {x: [-45, 45, '°'], y: [-45, 45, '°'], turn: [-90, 90, '°'], shake: [2, 16, 'm/s²'], loud: [-60, -15, 'dB'], travel: [0, 14, 'm/s'], away: [0, 500, 'm'], net: [0, 10, 'Mbit/s'],
+  bt: [-100, -40, 'dBm'], wifi: [-90, -30, 'dBm'], cell: [-120, -70, 'dBm'], mag: [20, 100, 'µT'], air: [-1, 1, 'hPa'], light: [1, 10000, 'lux']};
+const tidyRanges = o => Object.fromEntries(SRC.map(([k]) => { const r = o?.[k]; return [k, Array.isArray(r) && Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[0] !== r[1] ? [r[0], r[1]] : RANGE[k].slice(0, 2)]; }));
+let ranges = tidyRanges(read('drift-ranges', {}));
+const meas = {};   // the latest raw reading of each source
+const lg = v => Math.log10(Math.max(0, v) + 1);
+function feel(k, v) {   // a raw reading → the source's value
+  meas[k] = v; const [lo, hi] = ranges[k], L = k === 'light';
+  const t = clamp(((L ? lg(v) : v) - (L ? lg(lo) : lo)) / ((L ? lg(hi) : hi) - (L ? lg(lo) : lo)) || 0, 0, 1);
+  return TWO_WAY.has(k) ? t * 2 - 1 : k === 'travel' ? Math.sqrt(t) : t;
+}
 let mine = read('drift-settings', {});   // name → {ts, base, wire} or {ts, del: true}
 const keepNow = () => write('drift-now', S);
 
@@ -77,7 +91,9 @@ function audio() {
   const f = node.f = ac.createBiquadFilter(), d = ac.createDelay(1), fb = ac.createGain(), w = node.w = ac.createGain(), v = node.v = ac.createGain(), c = node.out = ac.createDynamicsCompressor();
   f.type = 'lowpass'; f.Q.value = 7; d.delayTime.value = .31; fb.gain.value = .5; w.gain.value = 0;
   c.threshold.value = -8; c.ratio.value = 12; c.attack.value = .003;
-  f.connect(v); f.connect(w); w.connect(d); d.connect(fb); fb.connect(d); d.connect(v); v.connect(c); c.connect(ac.destination);
+  node.d = d; node.fb = fb; node.in = ac.createGain(); node.pan = ac.createStereoPanner();
+  f.connect(v); f.connect(w); w.connect(d); d.connect(fb); fb.connect(d); d.connect(v); v.connect(node.pan); node.pan.connect(c); c.connect(ac.destination);
+  if (typeof Rack === 'object') Rack.build(); else node.in.connect(f);   // the loop and the sequencer go in at node.in
   return ready = ac.audioWorklet.addModule('capture.js');
 }
 function demo() {
@@ -102,7 +118,7 @@ function slice() {
 function stopSrc() { if (src) { try { src.stop(); } catch (e) {} src.disconnect(); src = null; } }
 function start() {
   audio(); stopSrc(); const s = slice(), b = ac.createBuffer(1, s.length, rate); b.copyToChannel(s, 0);
-  src = ac.createBufferSource(); src.buffer = b; src.loop = true; src.connect(node.f); apply(true); src.start();
+  src = ac.createBufferSource(); src.buffer = b; src.loop = true; src.connect(node.in); apply(true); src.start();
   playing = true; $('play').textContent = 'Stop loop'; $('play').setAttribute('aria-pressed', 'true'); awake();
 }
 function stop() { stopSrc(); playing = false; $('play').textContent = 'Play loop'; $('play').setAttribute('aria-pressed', 'false'); awake(); }
@@ -143,11 +159,11 @@ function onMotion(e) {
   const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
   const k = ios ? -1 : 1, D = 180 / Math.PI;
   ang.x = Math.atan2(-g.x * k, Math.hypot(g.y, g.z)) * D; ang.y = -Math.atan2(g.y * k, Math.hypot(g.x, g.z)) * D;
-  const a = e.acceleration; if (a && a.x != null) live.shake = Math.max(live.shake, clamp((Math.hypot(a.x, a.y, a.z) - 2) / 14, 0, 1));
+  const a = e.acceleration; if (a && a.x != null) live.shake = Math.max(live.shake, feel('shake', Math.hypot(a.x, a.y, a.z)));
   if (!gotMotion) { gotMotion = true; zero = {...ang}; motionUI(); say('Movement is on. Tilt, turn or shake the phone.'); }
-  if (!drag) { live.x = clamp((ang.x - zero.x) / 45, -1, 1); live.y = clamp((ang.y - zero.y) / 45, -1, 1); }
+  if (!drag) { live.x = feel('x', ang.x - zero.x); live.y = feel('y', ang.y - zero.y); }
 }
-function onTurn(e) { if (e.alpha == null) return; ang.a = e.alpha; if (zero) { zero.a ??= e.alpha; live.turn = clamp(-norm(ang.a - zero.a) / 90, -1, 1); } }
+function onTurn(e) { if (e.alpha == null) return; ang.a = e.alpha; if (zero) { zero.a ??= e.alpha; live.turn = feel('turn', -norm(ang.a - zero.a)); } }
 function motionUI() { $('motion').setAttribute('aria-pressed', gotMotion); $('centre').hidden = !gotMotion; }
 $('motion').onclick = async () => {
   if (gotMotion) { removeEventListener('devicemotion', onMotion); removeEventListener('deviceorientation', onTurn); listening = gotMotion = false; zero = null; Object.assign(live, {x: 0, y: 0, turn: 0, shake: 0}); motionUI(); say('Movement is off. Drag the marker instead.'); return; }
@@ -165,7 +181,10 @@ const SUR = [
   // Only in the Android app. Only the strength is kept: never names, addresses, networks or cells.
   {id: 'bt', keys: ['bt'], app: true, name: 'Bluetooth nearby', note: 'Names and addresses are never kept.'},
   {id: 'wifi', keys: ['wifi'], app: true, name: 'Wi-Fi signal'},
-  {id: 'cell', keys: ['cell'], app: true, name: 'Mobile signal'}].filter(s => !s.app || App);
+  {id: 'cell', keys: ['cell'], app: true, name: 'Mobile signal'},
+  {id: 'mag', keys: ['mag'], app: true, name: 'Magnetic field', note: 'Metal, magnets and electronics change it.'},
+  {id: 'air', keys: ['air'], app: true, name: 'Air pressure', note: 'It counts from now: going up raises it, about 8 metres per hPa.'},
+  {id: 'light', keys: ['light'], app: true, name: 'Light'}].filter(s => !s.app || App);
 const sur = {};
 const toggle = (label, on) => { const b = el('button', {className: 'switch'}); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', on); b.setAttribute('aria-label', label); return b; };
 const metres = (a, b) => { const r = Math.PI / 180, x = (b.longitude - a.longitude) * r * Math.cos((a.latitude + b.latitude) / 2 * r), y = (b.latitude - a.latitude) * r; return Math.hypot(x, y) * 6371000; };
@@ -174,12 +193,12 @@ async function fromApp(kind) {
   return () => App.tell({do: 'stop', kind});
 }
 const surOn = {
-  bt: () => fromApp('bt'), wifi: () => fromApp('wifi'), cell: () => fromApp('cell'),
+  bt: () => fromApp('bt'), wifi: () => fromApp('wifi'), cell: () => fromApp('cell'), mag: () => fromApp('mag'), air: () => fromApp('air'), light: () => fromApp('light'),
   async mic() {
     await audio();
     const st = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
     const n = ac.createMediaStreamSource(st), an = ac.createAnalyser(), buf = new Float32Array(an.fftSize = 2048); n.connect(an);
-    const t = setInterval(() => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; live.loud = clamp((20 * Math.log10(Math.sqrt(s / buf.length) + 1e-7) + 60) / 45, 0, 1); }, 60);
+    const t = setInterval(() => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; live.loud = feel('loud', 20 * Math.log10(Math.sqrt(s / buf.length) + 1e-7)); }, 60);
     return () => { clearInterval(t); n.disconnect(); st.getTracks().forEach(x => x.stop()); };
   },
   gps: () => new Promise((ok, no) => {
@@ -189,13 +208,13 @@ const surOn = {
       if (c.accuracy > 60) return;
       let v = c.speed; if (v == null && prev) { const dt = (p.timestamp - prev.t) / 1000, d = metres(prev.c, c); v = dt > 0 && d > c.accuracy / 2 ? d / dt : 0; }
       home ??= c; prev = {c, t: p.timestamp};
-      live.travel = clamp(Math.sqrt(Math.max(0, v || 0) / 14), 0, 1);   // 14 m/s, 50 km/h, is full; the root gives walking pace about a third
-      live.away = clamp(metres(home, c) / 500, 0, 1);
+      live.travel = feel('travel', Math.max(0, v || 0));   // 14 m/s, 50 km/h, is full by default; the root gives walking pace about a third
+      live.away = feel('away', metres(home, c));
     }, e => { if (sur.gps && e.code !== 1) return; navigator.geolocation.clearWatch(id); no(e); }, {enableHighAccuracy: true, maximumAge: 2000, timeout: 30000});
   }),
   async net() {
     const c = navigator.connection; if (!c || c.downlink == null) throw new Error('none');
-    const f = () => { live.net = navigator.onLine ? clamp(c.downlink / 10, 0, 1) : 0; }; f();
+    const f = () => { live.net = feel('net', navigator.onLine ? c.downlink : 0); }; f();
     const t = setInterval(f, 2000); return () => clearInterval(t);
   }
 };
@@ -254,7 +273,7 @@ pad.onpointermove = e => { if (drag) point(e); };
 pad.onpointerup = pad.onpointercancel = () => { drag = false; };
 pad.onkeydown = e => { const m = {ArrowLeft: ['x', -1], ArrowRight: ['x', 1], ArrowUp: ['y', 1], ArrowDown: ['y', -1]}[e.key]; if (m) { e.preventDefault(); live[m[0]] = clamp(live[m[0]] + m[1] * .1, -1, 1); } };
 
-let last = performance.now();
+let last = performance.now(), rangesShown = 0;
 function frame(t) {
   const dt = Math.min(.1, (t - last) / 1000); last = t;
   let from = live;
@@ -265,9 +284,9 @@ function frame(t) {
   }
   for (const [s] of SRC) { const speed = s === 'shake' ? (from.shake > M.shake ? 40 : 5) : s === 'loud' ? 6 : AROUND.has(s) ? 1.2 : 14; M[s] += (from[s] - M[s]) * (1 - Math.exp(-dt * speed)); }
   live.shake *= Math.exp(-dt * 8);
-  apply(); drawPad(); Seq.draw();
+  apply(); drawPad(); Seq.draw(); if (typeof Rack === 'object') Rack.frame(); if (t - rangesShown > 250) { rangesShown = t; showMeas(); }
   for (const [s] of SRC) { const two = TWO_WAY.has(s), v = M[s], z = two ? 50 : 0, w = Math.abs(v) * (two ? 50 : 100), i = $('b-' + s); i.style.left = (v < 0 ? z - w : z) + '%'; i.style.width = w + '%'; }
-  if (rec && t - rec.lastT > 33) { rec.lastT = t; const s = (t - rec.t0) / 1000; rec.log.push([+s.toFixed(3), ...SRC.map(([k]) => +M[k].toFixed(4))]); $('take').textContent = 'Stop ' + clock(s); if (s > 300) endTake(); }
+  if (rec && t - rec.lastT > 33) { rec.lastT = t; const s = (t - rec.t0) / 1000; rec.log.push([+s.toFixed(3), ...SRC.map(([k]) => +M[k].toFixed(4))]); takeUI('Stop ' + clock(s)); if (s > 300) endTake(); }
   if (micRec) { const s = (t - micRec.t0) / 1000; $('mic').textContent = 'Stop ' + clock(s); if (s > 60) endMic(); }
   requestAnimationFrame(frame);
 }
@@ -298,14 +317,15 @@ const Seq = (() => {
   const buffer = c => { if (!c.buf) { c.buf = ac.createBuffer(1, c.data.length, c.rate); c.buf.copyToChannel(c.data, 0); } return c.buf; };
   function hit(i, t) {
     const c = ch[i], s = ac.createBufferSource(), g = ac.createGain();
-    s.buffer = buffer(c); s.playbackRate.value = times(val.speed); g.gain.value = c.vol; s.connect(g); g.connect(node.f); s.start(t);
+    s.buffer = buffer(c); s.playbackRate.value = times(val.speed); g.gain.value = c.vol; s.connect(g); g.connect(node.in); s.start(t);
     const p = last[i]; if (p) { p.g.gain.setTargetAtTime(0, t, .005); try { p.s.stop(t + .04); } catch (e) {} }   // a new hit cuts the last one
     const h = last[i] = {s, g}; s.onended = () => { g.disconnect(); if (last[i] === h) last[i] = null; };
   }
   function tick() {
     const dt = 30 / bpm;
     while (next < ac.currentTime + .12) {
-      ch.forEach((c, i) => { if (c.steps[step] && !c.mute && c.data) hit(i, next); });
+      ch.forEach((c, i) => { if (c.steps[step] && !c.mute && c.data) hit(i, next); if (c.steps[step] && !c.mute && typeof Rack === 'object') Rack.gate('ch' + (i + 1), next); });
+      if (typeof Rack === 'object') Rack.gate('clk', next);
       marks.push([next, step]); step = (step + 1) % N; next += dt;
     }
     if (marks.length > 64) marks.splice(0, marks.length - 64);
@@ -327,7 +347,7 @@ const Seq = (() => {
   }
   function drawChans() {
     $('chans').replaceChildren(...ch.map((c, i) => {
-      const n = String(i + 1).padStart(2, '0'), ld = el('button', {textContent: 'Load loop', onclick: () => load(i)}), mu = el('button', {textContent: 'Mute'});
+      const n = String(i + 1).padStart(2, '0'), ld = el('button', {textContent: 'Load', onclick: () => load(i)}), mu = el('button', {textContent: 'Mute'});
       ld.setAttribute('aria-label', 'Load the current loop onto channel ' + (i + 1)); mu.setAttribute('aria-pressed', c.mute); mu.setAttribute('aria-label', 'Mute channel ' + (i + 1));
       mu.onclick = () => { c.mute = !c.mute; mu.setAttribute('aria-pressed', c.mute); if (c.mute && last[i]) last[i].g.gain.setTargetAtTime(0, ac.currentTime, .01); save(); };
       const steps = el('div', {className: 'steps'}, ...c.steps.map((on, j) => {
@@ -335,7 +355,7 @@ const Seq = (() => {
         b.onclick = () => { c.steps[j] = !c.steps[j]; b.setAttribute('aria-pressed', c.steps[j]); save(); }; return b; }));
       const v = el('input', {type: 'range', min: 0, max: 1, step: .01, value: c.vol}); v.setAttribute('aria-label', 'Channel ' + (i + 1) + ' volume');
       v.oninput = () => { c.vol = +v.value; if (last[i]) last[i].g.gain.setTargetAtTime(c.vol, ac.currentTime, .02); save(); };
-      return el('div', {className: 'chan'}, el('div', {className: 'chead'}, el('b', {textContent: n}), el('span', {className: 'cname', textContent: c.data ? c.name : 'Empty'}), ld, mu), steps, v);
+      return el('div', {className: 'chan'}, el('div', {className: 'chead'}, el('b', {textContent: n}), el('span', {className: 'cname', textContent: c.data ? c.name : 'Empty'}), v, ld, mu), steps);
     }));
     shown = -1;
   }
@@ -351,6 +371,19 @@ const Seq = (() => {
   DB.get('kv', 'seq').then(a => { if (Array.isArray(a)) a.forEach((x, i) => { if (ch[i] && x?.data instanceof Float32Array && x.rate > 0) { ch[i].data = x.data; ch[i].rate = x.rate; } }); drawChans(); }).catch(() => {});
   return {get on() { return !!timer; }, last, draw};
 })();
+
+// ---------------------------------------------------------------- ranges on Map
+const APP_ONLY = new Set(['bt', 'wifi', 'cell', 'mag', 'air', 'light']);   // read by the Android app
+const fmt = v => v == null ? '–' : Math.abs(v) >= 100 ? Math.round(v) : +v.toFixed(Math.abs(v) >= 10 ? 1 : 2);
+function drawRanges() {
+  $('ranges').replaceChildren(...SRC.filter(([k]) => App || !APP_ONLY.has(k)).map(([k, n]) => {
+    const [lo, hi] = ranges[k], u = RANGE[k][2], box = (i, v) => { const x = el('input', {type: 'number', step: 'any', value: v, inputMode: 'decimal'}); x.setAttribute('aria-label', `${n}, ${i ? 'high' : 'low'} end, in ${u}`);
+      x.onchange = () => { const r = [...ranges[k]]; r[i] = +x.value; if (!Number.isFinite(r[i]) || r[0] === r[1]) { x.value = ranges[k][i]; say('Low and high must be two different numbers.'); return; } ranges[k] = r; write('drift-ranges', ranges); }; return x; };
+    return el('div', {className: 'range'}, el('b', {textContent: n}), el('span', {className: 'now', id: 'm-' + k}), box(0, lo), box(1, hi), el('span', {className: 'unit', textContent: u}));
+  }));
+}
+function showMeas() { if (!$('p-map').classList.contains('on')) return; for (const [k] of SRC) { const e = $('m-' + k); if (e) e.textContent = fmt(meas[k]); } }
+$('rreset').onclick = () => { ranges = tidyRanges({}); write('drift-ranges', ranges); drawRanges(); say('Ranges are back to how they started.'); };
 
 // ---------------------------------------------------------------- named settings
 const LOAD = o => { S = tidy(o); show(); keepNow(); };
@@ -423,14 +456,15 @@ async function endMic() {
 
 // ---------------------------------------------------------------- takes
 let rec = null, takeBusy = false;
-$('take').onclick = async () => {
+const takeUI = text => { for (const b of document.querySelectorAll('.takego')) { b.textContent = text || 'Take'; b.classList.toggle('on', !!text); } };
+for (const b of document.querySelectorAll('.takego')) b.onclick = async () => {
   if (rec) return endTake(); if (takeBusy) return; takeBusy = true;
-  try { if (micRec) await endMic(); await audio(); if (!playing) start(); rec = {t0: performance.now(), lastT: 0, log: [], end: capture(node.out)}; $('take').classList.add('on'); say('Recording a take. Move to shape the sound.'); }
+  try { if (micRec) await endMic(); await audio(); rec = {t0: performance.now(), lastT: 0, log: [], end: capture(node.out)}; takeUI('Stop 0:00'); say(playing || Seq.on ? 'Recording a take. Move to shape the sound.' : 'Recording a take. Start the loop or the sequencer to hear something.'); }
   catch (e) { say('Recording could not start. Reload the app and try again.'); }
   takeBusy = false;
 };
 async function endTake() {
-  const r = rec; rec = null; const ch = await r.end(); $('take').textContent = 'Take'; $('take').classList.remove('on');
+  const r = rec; rec = null; const ch = await r.end(); takeUI();
   if (!ch[0].length || !r.log.length) { say('That take was too short.'); return; }
   await addItem({kind: 'Takes', name: `Take ${stamp()}.wav`, len: ch[0].length / ac.sampleRate, blob: wav(ch, ac.sampleRate), log: r.log, set: copy(S)});
 }
@@ -518,7 +552,7 @@ async function listFiles() {
 }
 
 // ---------------------------------------------------------------- start
-demo(); show(); drawSettings(); drawDbx(); requestAnimationFrame(frame);
+demo(); show(); drawSettings(); drawRanges(); drawDbx(); requestAnimationFrame(frame);
 (async () => {
   try { items = (await DB.all('items')).sort((a, b) => b.ts - a.ts); drawItems(); } catch (e) { say('This browser is not letting the app store recordings.'); }
   try { const fresh = await Dbx.init(); if (fresh) { dbxNote = 'Dropbox is connected.'; say('Dropbox is connected.'); } } catch (e) { dbxNote = e.message; say(e.message); if (e.back) return backToApp(e.back); }

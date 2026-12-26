@@ -17,9 +17,13 @@
 <main>
 
 <section class="page on" id="p-play" aria-labelledby="t-play">
-<header><h1>Drift</h1><div class="row"><button id="centre" hidden>Centre</button><button id="motion" aria-pressed="false">Movement</button></div></header>
-<canvas id="pad" tabindex="0" role="img" aria-label="Movement pad. Drag, or use the arrow keys, to move the marker."></canvas>
-<div id="bar"><button id="play" aria-pressed="false">Play loop</button><button class="seqgo" aria-pressed="false">Play seq</button><button id="take" class="rec">Take</button></div>
+<header><h1 class="sr">Drift</h1><div class="stabs" role="group" aria-label="What the top of Play shows"><button class="stab" data-stage="mon" aria-pressed="true">Monitor</button><button class="stab" data-stage="fx" aria-pressed="false">Filters</button><button class="stab" data-stage="mod" aria-pressed="false">Modular</button></div><button id="motion" aria-pressed="false">Movement</button></header>
+<div class="stage">
+<div id="st-mon"><canvas id="pad" tabindex="0" role="img" aria-label="Movement pad. Drag, or use the arrow keys, to move the marker."></canvas><button id="centre" hidden>Centre</button></div>
+<div id="st-fx" hidden><div id="fxs" class="fxs"></div><button id="fxreset">Reset filters</button></div>
+<div id="st-mod" hidden><div id="rack"></div><button id="modclear">Remove all cables</button></div>
+</div>
+<div id="bar"><button id="play" aria-pressed="false">Play loop</button><button class="seqgo" aria-pressed="false">Play seq</button><button id="take" class="rec takego">Take</button></div>
 <div class="sound">
 <div class="line"><span id="sname"></span><button id="rev" aria-pressed="false">Rev</button><button id="demo">Demo</button></div>
 <canvas id="wave" role="img" aria-label="Waveform of the current sound. Tap to move the start of the loop."></canvas>
@@ -29,9 +33,8 @@
 </section>
 
 <section class="page" id="p-seq" aria-labelledby="t-seq">
-<h2>Sequencer</h2>
-<div class="row"><button class="seqgo" aria-pressed="false">Play seq</button><label class="grow" for="bpm">Tempo <output id="obpm"></output><input type="range" id="bpm" min="60" max="200" step="1" value="120"></label></div>
-<p class="soft">Choose a loop on Play, then load it onto a channel. Each step is an eighth note.</p>
+<h2 class="sr">Sequencer</h2>
+<div class="seqbar"><button class="seqgo" aria-pressed="false">Play seq</button><button class="rec takego">Take</button><label for="bpm">Tempo <output id="obpm"></output><input type="range" id="bpm" min="60" max="200" step="1" value="120"></label></div>
 <div id="chans"></div>
 </section>
 
@@ -46,6 +49,10 @@
 <p class="soft">What each source changes. Left of the middle reverses it.</p>
 <div id="wires"></div>
 <h2>Starting levels</h2><div class="ctls" id="ctls"></div>
+<h2>Ranges</h2>
+<p class="soft">The readings that count as the bottom and the top of each source, with what it reads now. Swap them to reverse a source.</p>
+<div id="ranges"></div>
+<div class="row"><button id="rreset">Reset ranges</button></div>
 <h2>Settings</h2>
 <div class="row" id="presets"></div>
 <form class="row" id="sform"><label class="sr" for="sset">Name for these settings</label><input type="text" id="sset" maxlength="40" placeholder="Name" autocomplete="off"><button>Save</button></form>
@@ -67,5 +74,6 @@
 <script src="vendor/lame.min.js" defer></script>
 <script src="dropbox.js" defer></script>
 <script src="app.js" defer></script>
+<script src="rack.js" defer></script>
 </body>
 </html>
