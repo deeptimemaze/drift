@@ -165,6 +165,7 @@ const Rack = (() => {
   function stage(id) {
     for (const b of document.querySelectorAll('.stab')) b.setAttribute('aria-pressed', b.dataset.stage === id);
     for (const p of document.querySelectorAll('.stage > div')) p.hidden = p.id !== 'st-' + id;
+    $('p-play').classList.toggle('mod', id === 'mod');   // Modular takes the whole page: the sound controls are hidden and the page scrolls
     if (id === 'mod') drawCables();
   }
   for (const b of document.querySelectorAll('.stab')) b.onclick = () => stage(b.dataset.stage);
